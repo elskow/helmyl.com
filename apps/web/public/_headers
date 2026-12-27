@@ -1,63 +1,48 @@
-# Global headers for all routes
+# Security headers for every route.
+# No Cache-Control here on purpose: a header set in two matching rules is joined with a
+# comma, which would spoil the long-term caching below. Pages keep the host's default
+# (always revalidate).
 /*
-  # Security Headers
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
-  X-XSS-Protection: 1; mode=block
   Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()
-
-  # Content Security Policy (helps with SEO trust signals)
-  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://platform.twitter.com https://www.googletagmanager.com https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' blob: https:; frame-src https://platform.twitter.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'
-
-  # CORS Headers
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://platform.twitter.com https://www.googletagmanager.com https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self'; connect-src 'self' blob: https:; frame-src https://platform.twitter.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'
   Access-Control-Allow-Origin: *
   Cross-Origin-Resource-Policy: cross-origin
   Cross-Origin-Opener-Policy: same-origin
-  Access-Control-Allow-Methods: GET, POST, OPTIONS
-  Access-Control-Allow-Headers: *
-  Access-Control-Expose-Headers: *
   Timing-Allow-Origin: *
 
-  # Caching - Default for HTML pages
-  Cache-Control: public, max-age=0, must-revalidate
-
-# HTML pages - No caching for dynamic content
-/*.html
-  Cache-Control: public, max-age=0, must-revalidate
-
-# Static assets - Aggressive caching
-/assets/*
+# Astro's scripts and styles: the file name changes whenever the content does.
+/_astro/*
   Cache-Control: public, max-age=31536000, immutable
 
-/chunks/*
+# Fonts and favicons rarely change. Rename a file if you replace it.
+/fonts/*
   Cache-Control: public, max-age=31536000, immutable
 
-/entries/*
-  Cache-Control: public, max-age=31536000, immutable
-
-# Favicons - Long-term caching
 /favicons/*
   Cache-Control: public, max-age=31536000, immutable
 
-# Fonts - Long-term caching
-/*.woff2
-  Cache-Control: public, max-age=31536000, immutable
+# Pictures keep their names when you replace them, so cache them for a shorter time.
+/images/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
 
-/*.woff
-  Cache-Control: public, max-age=31536000, immutable
+/og/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
 
-# RSS Feed - Short caching
+# Only needed if you add your own background track.
+/audio/*
+  Cache-Control: public, max-age=604800
+
 /rss.xml
   Cache-Control: public, max-age=3600
   Content-Type: application/rss+xml; charset=utf-8
 
-# Sitemap - Short caching
 /sitemap.xml
   Cache-Control: public, max-age=3600
   Content-Type: application/xml; charset=utf-8
 
-# Robots.txt - Moderate caching
 /robots.txt
   Cache-Control: public, max-age=86400
   Content-Type: text/plain; charset=utf-8

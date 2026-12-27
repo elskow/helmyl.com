@@ -384,7 +384,9 @@
 		let amp = 0.56;
 		let weight = 1.0;
 		for (let i = 0; i < 5; i++) {
-			let n = 1.0 - Math.abs(tNoiseCPU(px, pz) * 2.0 - 1.0);
+			const ra = tNoiseCPU(px, pz) * 2.0 - 1.0;
+			// Rounded ridge: a plain |x| leaves a razor crease along every crest.
+			let n = (Math.sqrt(1.3) - Math.sqrt(ra * ra + 0.3)) / (Math.sqrt(1.3) - Math.sqrt(0.3));
 			n = n * n * weight;
 			weight = Math.min(1.0, Math.max(0.14, n * 1.9));
 			v += n * amp;
@@ -409,7 +411,9 @@
 		const farMassif = smoothstep(18.0, 52.0, -dz);
 		const landMask = Math.min(1.0, shoreMask + farMassif * 0.92);
 
-		const mountainH = (0.28 + macro * 1.15) * ridgePeak * (2.65 + farMassif * 2.1);
+		let mountainH = (0.28 + macro * 1.15) * ridgePeak * (2.1 + farMassif * 1.5);
+		// Soft ceiling: long steep ramps flatten into rounded shoulders.
+		mountainH = mountainH / (1.0 + 0.4 * mountainH);
 		const basinBed = -0.22 * (1.0 - shoreMask) * (1.0 - farMassif);
 		const h = basinBed + mountainH * landMask;
 
@@ -441,6 +445,7 @@
 			});
 		} catch (err) {
 			console.error('[Observatory] WebGLRenderer failed:', err);
+			window.dispatchEvent(new CustomEvent('obs-ready'));
 			return;
 		}
 
@@ -459,7 +464,7 @@
 		const sampleErodedHeightCPU = (wx: number, wz: number, dist: number) => {
 			const baseH = sampleBaseTerrainCPU(wx, wz);
 			const landFactor = smoothstep(-0.02, 0.24, baseH);
-			const lodFade = 1.0 - smoothstep(42.0, 120.0, dist);
+			const lodFade = 1.0 - smoothstep(18.0, 64.0, dist);
 			const disp = (sampleDispCPU(wx, wz) - 0.5) * DISP_AMPLITUDE * landFactor * lodFade;
 			return baseH + disp;
 		};
@@ -582,8 +587,8 @@
 		const galacticCoreDir = new THREE.Vector3(0.22, 0.36, -0.90).normalize();
 
 		const linearCore = new THREE.Color(1.0, 0.95, 0.90).convertSRGBToLinear();
-		const linearInner = new THREE.Color(0.82, 0.38, 0.28).convertSRGBToLinear();
-		const linearMid = new THREE.Color(0.54, 0.14, 0.14).convertSRGBToLinear();
+		const linearInner = new THREE.Color(0.52, 0.24, 0.26).convertSRGBToLinear();
+		const linearMid = new THREE.Color(0.24, 0.16, 0.30).convertSRGBToLinear();
 		const linearOuter = new THREE.Color(0.14, 0.30, 0.52).convertSRGBToLinear();
 
 		/* --------------------------------------------------------------
@@ -598,6 +603,7 @@
 			uCamForward: { value: camForward.clone() },
 			uCoreDir: { value: galacticCoreDir.clone() },
 			uExposure: { value: 0 },
+			uScroll: { value: 0 },
 			uSkyZoom: { value: 1 },
 			uMeteorAge: { value: 99 },
 			uMeteorStart: { value: new THREE.Vector3(0.15, 0.35, -0.92).normalize() },
@@ -628,6 +634,7 @@
 					uniform vec3 uCamForward;
 					uniform vec3 uCoreDir;
 					uniform float uExposure;
+					uniform float uScroll;
 					uniform float uMeteorAge;
 					uniform vec3 uMeteorStart;
 					uniform vec3 uMeteorDir;
@@ -713,15 +720,15 @@
 						float d = length(gv - offset);
 
 						float mag = pow(rnd.y, 2.8);
-						float radius = mix(0.012, 0.044, mag);
+						float radius = mix(0.008, 0.026, mag);
 						float core = smoothstep(radius, 0.0, d);
-						float halo = exp(-d * 24.0) * smoothstep(0.18, 0.0, d) * 0.30 * mag;
-						float twinkle = 0.85 + 0.15 * sin(time * (0.9 + rnd.y * 1.7) + rnd.x * 62.83);
+						float halo = exp(-d * 38.0) * smoothstep(0.11, 0.0, d) * 0.18 * mag;
+						float twinkle = 0.86 + 0.14 * sin(time * (0.9 + rnd.y * 1.7) + rnd.x * 62.83);
 
-						vec3 starCol = mix(vec3(0.42, 0.70, 1.0), vec3(1.0, 0.94, 0.84), rnd.y);
-						starCol = mix(starCol, vec3(1.0, 0.52, 0.28), smoothstep(0.78, 1.0, rnd.y));
+						vec3 starCol = mix(vec3(0.56, 0.76, 1.0), vec3(0.95, 0.97, 1.0), rnd.y);
+						starCol = mix(starCol, vec3(1.0, 0.80, 0.58), smoothstep(0.88, 1.0, rnd.y));
 
-						return starCol * (core + halo) * twinkle * (0.28 + 1.45 * mag) * brightness;
+						return starCol * (core + halo) * twinkle * (0.22 + 1.10 * mag) * brightness;
 					}
 
 					void main() {
@@ -746,9 +753,10 @@
 						float gLat = asin(clamp(gRd.y, -1.0, 1.0));
 						vec2 gp = vec2(gLon, gLat) * 0.92;
 
-						vec3 zenithCol = vec3(0.0008, 0.0014, 0.0040);
-						vec3 midSkyCol = vec3(0.0028, 0.0056, 0.0145);
-						vec3 horizonGlow = vec3(0.012, 0.024, 0.048);
+
+						vec3 zenithCol = vec3(0.0005, 0.0010, 0.0032);
+						vec3 midSkyCol = vec3(0.0018, 0.0040, 0.0110);
+						vec3 horizonGlow = vec3(0.007, 0.015, 0.032);
 
 						vec3 col = mix(midSkyCol, zenithCol, smoothstep(0.08, 0.72, skyEl));
 						col = mix(horizonGlow, col, smoothstep(-0.02, 0.26, skyEl));
@@ -756,55 +764,56 @@
 						float azim = atan(rd.x, -rd.z);
 						float airglowWave = sin(azim * 3.2 + t * 0.4) * 0.014 + sin(azim * 7.1 - t * 0.2) * 0.007;
 						float airglow = exp(-pow((skyEl - 0.11 - airglowWave) * 11.0, 2.0));
-						col += mix(vec3(0.005, 0.026, 0.026), uOuter * 0.12, 0.45) * airglow * 0.45;
+						col += mix(vec3(0.003, 0.016, 0.020), uOuter * 0.09, 0.50) * airglow * 0.30;
 
+						// Tighter, higher-frequency galactic band
 						vec2 q = vec2(
-							fbm2(gp * 2.5 + vec2(t * 0.18, -t * 0.08)),
-							fbm2(gp * 2.5 + vec2(5.2, 1.3) - vec2(t * 0.12, t * 0.06))
+						\tfbm2(gp * 2.8 + vec2(t * 0.18, -t * 0.08)),
+						\tfbm2(gp * 2.8 + vec2(5.2, 1.3) - vec2(t * 0.12, t * 0.06))
 						);
-						vec2 warpGp = gp + (q - 0.5) * 0.20;
+						vec2 warpGp = gp + (q - 0.5) * 0.16;
 
-						float bandProfile = exp(-pow(warpGp.y * 4.2, 2.0));
-						float wideHalo = exp(-pow(gp.y * 2.05, 2.0));
-						vec2 bulgeDelta = (gp - vec2(0.18, -0.02)) * vec2(1.65, 3.2);
+						float bandProfile = exp(-pow(warpGp.y * 6.0, 2.0));
+						float wideHalo = exp(-pow(gp.y * 2.85, 2.0));
+						vec2 bulgeDelta = (gp - vec2(0.18, -0.02)) * vec2(2.1, 4.2);
 						float bulge = exp(-dot(bulgeDelta, bulgeDelta));
 
-						float starClouds = fbm2(gp * 4.5 + 1.30 * q);
-						float fineClouds = fbm2(gp * 12.0 - 0.8 * q);
-						float filaments = ridged2(gp * 4.2 + 1.10 * q);
+						float starClouds = fbm2(gp * 6.0 + 1.30 * q);
+						float fineClouds = fbm2(gp * 16.0 - 0.85 * q);
+						float filaments = ridged2(gp * 5.8 + 1.10 * q);
 
 						float volGas = 0.0;
 						for (int i = 0; i < 4; i++) {
-							float z = 1.4 + (float(i) + dither) * 0.65;
-							vec3 pos = vec3(gp * z * 0.55, z * 0.45) + vec3(t * 0.10, 0.0, 0.0);
-							volGas += fbm3(pos * 1.8) * 0.25;
+						\tfloat z = 1.4 + (float(i) + dither) * 0.65;
+						\tvec3 pos = vec3(gp * z * 0.55, z * 0.45) + vec3(t * 0.10, 0.0, 0.0);
+						\tvolGas += fbm3(pos * 1.8) * 0.25;
 						}
 
 						vec3 galCol = vec3(0.0);
-						galCol += uOuter * wideHalo * (0.35 + 0.65 * starClouds) * volGas * 0.30;
+						galCol += uOuter * wideHalo * (0.30 + 0.70 * starClouds) * volGas * 0.14;
 
-						vec3 cloudTint = mix(vec3(0.46, 0.62, 0.94), uCore, 0.46);
-						float cloudDensity = bandProfile * smoothstep(0.28, 0.88, starClouds) * (0.45 + 0.55 * fineClouds);
-						galCol += cloudTint * cloudDensity * 0.28;
+						vec3 cloudTint = mix(vec3(0.28, 0.44, 0.78), uCore, 0.22);
+						float cloudDensity = bandProfile * smoothstep(0.36, 0.90, starClouds) * (0.40 + 0.60 * fineClouds);
+						galCol += cloudTint * cloudDensity * 0.12;
 
-						float h2Mask = bandProfile * smoothstep(0.42, 0.92, filaments) * (0.4 + 0.6 * starClouds);
-						galCol += uMid * h2Mask * 0.24;
-						galCol += uInner * (bulge * (0.30 + 0.60 * filaments) * 0.22 + h2Mask * 0.10);
-						galCol += uCore * bulge * (0.28 + 0.50 * starClouds) * 0.22;
+						float h2Mask = bandProfile * smoothstep(0.54, 0.94, filaments) * (0.35 + 0.65 * starClouds);
+						galCol += uMid * h2Mask * 0.08;
+						galCol += uInner * (bulge * (0.25 + 0.55 * filaments) * 0.07 + h2Mask * 0.04);
+						galCol += uCore * bulge * (0.25 + 0.45 * starClouds) * 0.08;
 
-						float riftCenter = (fbm2(gp * 3.4 + 0.9 * q) - 0.5) * 0.13;
-						float riftBand = exp(-pow((gp.y + riftCenter) * 8.5, 2.0));
-						float dustNoise = fbm2(gp * 6.8 + 1.4 * q);
-						float dustFilaments = ridged2(gp * 7.5 - 0.9 * q);
+						float riftCenter = (fbm2(gp * 3.8 + 0.9 * q) - 0.5) * 0.11;
+						float riftBand = exp(-pow((gp.y + riftCenter) * 10.5, 2.0));
+						float dustNoise = fbm2(gp * 7.6 + 1.4 * q);
+						float dustFilaments = ridged2(gp * 8.4 - 0.9 * q);
 
-						float opticalDepth = riftBand * smoothstep(0.24, 0.74, dustNoise) * (0.85 + 1.65 * dustFilaments);
-						opticalDepth += bandProfile * smoothstep(0.56, 0.88, dustNoise * dustFilaments) * 1.55;
+						float opticalDepth = riftBand * smoothstep(0.22, 0.70, dustNoise) * (1.05 + 1.85 * dustFilaments);
+						opticalDepth += bandProfile * smoothstep(0.54, 0.86, dustNoise * dustFilaments) * 1.75;
 
 						vec3 galTrans = exp(-opticalDepth * vec3(1.65, 2.35, 3.25));
 						galCol *= galTrans;
 
 						float dustRim = smoothstep(0.25, 0.85, opticalDepth) * (1.0 - smoothstep(0.85, 1.75, opticalDepth));
-						galCol += uInner * dustRim * (bulge + bandProfile * 0.30) * 0.09;
+						galCol += uInner * dustRim * (bulge + bandProfile * 0.25) * 0.04;
 
 						vec2 starUv = vec2(azim, asin(clamp(rd.y, -1.0, 1.0))) * 1.15 + vec2(t * 0.004, 0.0);
 						float bandMask = clamp(bandProfile * 0.85 + bulge * 0.5, 0.0, 1.0);
@@ -815,9 +824,13 @@
 						bgStars += starLayer(starUv + vec2(31.7, 42.9), 108.0, 0.30 + uExposure * 0.08, uTime * 0.65, bandMask, 0.50);
 						bgStars += starLayer(starUv + vec2(71.4, 19.8), 195.0, 0.08 + uExposure * 0.09, uTime * 0.4, bandMask * 1.3, 0.36) * bandMask;
 
+						// Subdued when framing the cabin; opens up when scrolling skyward or holding exposure
+						float skyReveal = mix(0.45, 1.35, clamp(uExposure * 0.75 + uScroll * 0.65, 0.0, 1.0));
+						float horizonQuiet = smoothstep(0.05, 0.34, skyEl);
+
 						float atmExtinction = smoothstep(-0.02, 0.16, skyEl);
 						col += bgStars * mix(vec3(1.0), galTrans, 0.92) * atmExtinction;
-						col += galCol * (0.24 + 0.76 * atmExtinction);
+						col += galCol * skyReveal * (0.14 + 0.86 * horizonQuiet) * atmExtinction;
 
 						if (skyEl > -0.04 && skyEl < 0.42) {
 							const int VOL_STEPS = 5;
@@ -923,7 +936,8 @@
 					float d = tHash(i + vec2(1.0, 1.0));
 					float n = mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
 
-					n = 1.0 - abs(n * 2.0 - 1.0);
+					float ra = n * 2.0 - 1.0;
+					n = (sqrt(1.3) - sqrt(ra * ra + 0.3)) / (sqrt(1.3) - sqrt(0.3));
 					n = n * n * weight;
 					weight = clamp(n * 1.9, 0.14, 1.0);
 					v += n * amp;
@@ -945,7 +959,9 @@
 				float farMassif = smoothstep(18.0, 52.0, -wRel.y);
 				float landMask = min(1.0, shoreMask + farMassif * 0.92);
 
-				float mountainH = (0.28 + macro * 1.15) * ridgePeak * (2.65 + farMassif * 2.1);
+				float mountainH = (0.28 + macro * 1.15) * ridgePeak * (2.1 + farMassif * 1.5);
+				// Soft ceiling: long steep ramps flatten into rounded shoulders.
+				mountainH = mountainH / (1.0 + 0.4 * mountainH);
 				float basinBed = -0.22 * (1.0 - shoreMask) * (1.0 - farMassif);
 				float h = basinBed + mountainH * landMask;
 
@@ -1065,7 +1081,7 @@
 				float evalErodedHeight(vec2 rel, float dist) {
 					float baseH = sampleHeight(uOriginHi, uOriginLo, uRefDelta, rel);
 					float landFactor = smoothstep(-0.02, 0.24, baseH);
-					float lodFade = 1.0 - smoothstep(42.0, 120.0, dist);
+					float lodFade = 1.0 - smoothstep(18.0, 64.0, dist);
 					vec2 dUv = uDispOriginUv + rel * uDispFreq;
 					float dispSample = texture2D(tDispMap, dUv).r;
 					return baseH + (dispSample - 0.5) * uDispAmp * landFactor * lodFade;
@@ -1213,7 +1229,7 @@
 					float ld = length(toLamp);
 					col += (albedo * 4.0 + 0.006) * vec3(1.0, 0.48, 0.16) * max(dot(N, toLamp / ld), 0.15) * exp(-ld * ld * 90.0);
 
-					vec3 horizonGlow = vec3(0.012, 0.024, 0.048);
+					vec3 horizonGlow = vec3(0.007, 0.015, 0.032);
 					float mistNoise = 0.68 + 0.32 * tNoiseDS(uOriginHi, uOriginLo, vRelXZ + vec2(uTime * 0.06, 0.0), 0.055, vec2(1.9, 5.4));
 					float valleyDensity = exp(-max(vHeight - uWaterLevel, 0.0) * 1.45) * mistNoise;
 					float valleyFog = 1.0 - exp(-vDist * 0.024 * valleyDensity);
@@ -1483,10 +1499,81 @@
 						float fog = 1.0 - exp(-dist * 0.024 * exp(-max(h, 0.0) * 1.45));
 						float haze = 1.0 - exp(-dist * 0.010);
 						col = mix(col, vec3(0.009, 0.018, 0.036), clamp(fog * 0.62, 0.0, 0.82));
-						col = mix(col, vec3(0.0113, 0.0226, 0.0451), clamp(haze, 0.0, 0.96));
+						col = mix(col, vec3(0.0066, 0.0141, 0.0301), clamp(haze, 0.0, 0.96));
 						col = any(isnan(col)) || any(isinf(col)) ? vec3(0.0) : min(col, vec3(4.0));
 						gl_FragColor = vec4(col, 1.0);
 						#include <logdepthbuf_fragment>
+					}
+				`
+			});
+
+		/* Distant forest: a cheap stylised shader. Faceted low-poly shading, lighter tips,
+		   mist pooling at the base and aerial perspective, so far ridges separate into layers. */
+		const makeDistantMat = () =>
+			new THREE.ShaderMaterial({
+				side: THREE.DoubleSide,
+				uniforms: { ...lightUniforms },
+				vertexShader: /* glsl */ `
+					#include <common>
+					#include <logdepthbuf_pars_vertex>
+					attribute vec3 color;
+					varying vec3 vNormal;
+					varying vec3 vViewPos;
+					varying vec3 vColor;
+					varying float vY;
+					void main() {
+						mat4 inst = mat4(1.0);
+						vec3 tint = vec3(1.0);
+						#ifdef USE_INSTANCING
+							inst = instanceMatrix;
+						#endif
+						#ifdef USE_INSTANCING_COLOR
+							tint = mix(vec3(1.0), min(instanceColor, vec3(1.8)), 0.3);
+						#endif
+						vec4 wp = modelMatrix * inst * vec4(position, 1.0);
+						vNormal = normalize(mat3(modelMatrix * inst) * normal);
+						vViewPos = wp.xyz;
+						vColor = color * tint;
+						vY = position.y;
+						gl_Position = projectionMatrix * viewMatrix * wp;
+						#include <logdepthbuf_vertex>
+					}
+				`,
+				fragmentShader: /* glsl */ `
+					precision highp float;
+					#include <common>
+					#include <logdepthbuf_pars_fragment>
+					uniform float uCamAlt;
+					uniform vec3 uCoreDir;
+					uniform vec3 uCore;
+					uniform vec3 uOuter;
+					varying vec3 vNormal;
+					varying vec3 vViewPos;
+					varying vec3 vColor;
+					varying float vY;
+					void main() {
+						#include <logdepthbuf_fragment>
+						// Flat facet normal keeps the low-poly look crisp instead of muddy.
+						vec3 N = normalize(cross(dFdx(vViewPos), dFdy(vViewPos)));
+						if (dot(N, vNormal) < 0.0) N = -N;
+						vec3 key = mix(uOuter * 0.55, uCore, 0.5);
+						float lambert = max(dot(N, uCoreDir), 0.0);
+						float skyLit = 0.5 + 0.5 * N.y;
+						float tip = smoothstep(0.15, 1.0, vY);
+						vec3 col = vColor * (0.5 + 0.45 * skyLit * (0.4 + 0.6 * tip)) + vColor * key * lambert * 0.7;
+						// Cool rim on the upper silhouette, where the sky glows behind it.
+						col += vec3(0.0025, 0.0055, 0.012) * tip * tip;
+
+						float dist = length(vViewPos);
+						float h = vViewPos.y + uCamAlt;
+						// Mist pools low, so trunks fade out and canopies float above it.
+						float mist = 1.0 - exp(-dist * 0.03 * exp(-max(h, 0.0) * 1.1));
+						float depth = smoothstep(1.5, 11.0, dist);
+						vec3 haze = mix(vec3(0.0035, 0.0075, 0.017), vec3(0.0085, 0.017, 0.038), depth);
+						col = mix(col, haze, clamp(depth * 0.7 + mist * 0.45, 0.0, 0.92));
+						// Far canopy stays a touch darker than the lit slopes under it, so it reads as forest texture.
+						col *= 1.0 - 0.45 * depth;
+						gl_FragColor = vec4(min(col, vec3(4.0)), 1.0);
 					}
 				`
 			});
@@ -1757,13 +1844,13 @@
 
 		const sunYaw = Math.atan2(-galacticCoreDir.x, -galacticCoreDir.z);
 		const lowPower = window.matchMedia('(pointer: coarse)').matches;
-		const TREE_TARGET = lowPower ? 10000 : 28000;
+		const TREE_TARGET = lowPower ? 9000 : 26000;
 
 		let placed = 0;
 		const cabinAz = Math.atan2(cabinSite.x, -cabinSite.z);
 		for (let tries = 0; tries < TREE_TARGET * 8 && placed < TREE_TARGET; tries++) {
 			const dist = 0.28 + Math.pow(tRand(), 1.7) * 15;
-			const angle = (tRand() - 0.5) * THREE.MathUtils.degToRad(130);
+			const angle = (tRand() - 0.5) * THREE.MathUtils.degToRad(170);
 			const x = Math.sin(angle) * dist;
 			const z = -Math.cos(angle) * dist;
 			const wx = worldX + x;
@@ -1803,8 +1890,8 @@
 			if (hue < 0.12) tint.setRGB(v * 2.1 + frost, v * 1.25 + frost, v * 0.6 + frost);
 			else if (hue < 0.32) tint.setRGB(v * 0.7 + frost, v + frost, v * 1.55 + frost);
 			else tint.setRGB(v + frost, v * (0.9 + tRand() * 0.25) + frost, v + frost * 1.3);
-			const besideHouse = kind < 3 && midTrees[kind].length < 50 && Math.hypot(x - cabinSite.x, z - cabinSite.z) < 0.5;
-			(besideHouse ? midTrees : dist < 2.4 ? nearTrees : farTrees)[kind].push({ m: dummy.matrix.clone(), c: tint.clone() });
+			const besideHouse = kind < 3 && midTrees[kind].length < 30 && Math.hypot(x - cabinSite.x, z - cabinSite.z) < 0.5;
+			(besideHouse ? midTrees : dist < 1.5 ? nearTrees : farTrees)[kind].push({ m: dummy.matrix.clone(), c: tint.clone() });
 
 			if (dist < 2.4) {
 				dummy.position.x -= (galacticCoreDir.x * height) * 0.4;
@@ -1819,9 +1906,9 @@
 		}
 
 		type Draw = { main?: boolean; reflect?: number };
-		const addInstances = (geo: THREE.BufferGeometry, list: Inst[], sway: number, detail = false, draw: Draw = {}) => {
+		const addInstances = (geo: THREE.BufferGeometry, list: Inst[], sway: number, detail = false, draw: Draw = {}, customMat?: THREE.Material) => {
 			const { main = true, reflect = 1 } = draw;
-			const mat = makeSolidMat(sway, detail);
+			const mat = customMat ?? makeSolidMat(sway, detail);
 			// Split by view direction so whole chunks outside the frustum are skipped.
 			const sectors: Inst[][] = Array.from({ length: 8 }, () => []);
 			for (const t of list) {
@@ -1859,14 +1946,14 @@
 		const VARIANTS = 3;
 		speciesBuilders.forEach((build, kind) => {
 			for (let v = 0; v < VARIANTS; v++)
-				addInstances(build(), nearTrees[kind].filter((_, i) => i % VARIANTS === v), kind === 4 ? 0.004 : 0.028);
+				addInstances(build(), nearTrees[kind].filter((_, i) => i % VARIANTS === v), kind === 4 ? 0.004 : 0.028, false, { reflect: 0.25 });
 		});
 		const farShapes = [
 			buildConifer(3, 4, 0.31, 0.10, 0.04),
 			buildConifer(4, 4, 0.19, 0.08, 0.05),
 			buildConifer(2, 4, 0.29, 0.45, 0.02)
 		];
-		for (let k = 0; k < 5; k++) if (farTrees[k].length) addInstances(farShapes[k % 3], farTrees[k], 0.012, false, { reflect: 0.5 });
+		for (let k = 0; k < 5; k++) if (farTrees[k].length) addInstances(farShapes[k % 3], farTrees[k], 0.012, false, { reflect: 0.25 });
 
 		/* Hand-placed skyline around the house: a deliberate run of very different heights. */
 		tRng = 424242; // own seed, so edits elsewhere cannot reshape the showcase tree
@@ -1927,9 +2014,9 @@
 			const col: number[] = [];
 			const occ: number[] = [];
 			for (const [base, top, r] of [[0.0, 0.72, 0.36], [0.38, 1.0, 0.24]]) {
-				for (let i = 0; i < 5; i++) {
-					const a = (i / 5) * Math.PI * 2 + base * 3;
-					const b = ((i + 1) / 5) * Math.PI * 2 + base * 3;
+				for (let i = 0; i < 4; i++) {
+					const a = (i / 4) * Math.PI * 2 + base * 3;
+					const b = ((i + 1) / 4) * Math.PI * 2 + base * 3;
 					pos.push(0, top, 0, Math.cos(a) * r, base, Math.sin(a) * r, Math.cos(b) * r, base, Math.sin(b) * r);
 					for (const g of [(a + b) / 2, a, b]) nor.push(Math.cos(g) * 0.9, 0.44, Math.sin(g) * 0.9);
 					col.push(0.024, 0.050, 0.042, 0.008, 0.018, 0.016, 0.008, 0.018, 0.016);
@@ -1940,18 +2027,18 @@
 		};
 
 		const distant: Inst[] = [];
-		const DISTANT_TARGET = lowPower ? 40000 : 110000;
+		const DISTANT_TARGET = lowPower ? 34000 : 90000;
 		for (let tries = 0; tries < DISTANT_TARGET * 6 && distant.length < DISTANT_TARGET; tries++) {
 			const dist = 1.3 + Math.pow(tRand(), 1.15) * 11;
-			const angle = (tRand() - 0.5) * THREE.MathUtils.degToRad(116);
+			const angle = (tRand() - 0.5) * THREE.MathUtils.degToRad(170);
 			const x = Math.sin(angle) * dist;
 			const z = -Math.cos(angle) * dist;
 			const wx = worldX + x;
 			const wz = worldZ + z;
 			const grove = tNoiseCPU(wx * 1.1 + 3.7, wz * 1.1 + 9.2) * 0.7 + tNoiseCPU(wx * 3.6, wz * 3.6) * 0.3;
-			if (grove < 0.30 + tRand() * 0.16) continue;
+			if (grove < 0.14 + tRand() * 0.14) continue;
 			const h = meshHeightAt(x, z);
-			if (h < 0.008 || h > 1.35 + tRand() * 0.5) continue;
+			if (h < 0.002 || h > 1.6 + tRand() * 0.5) continue;
 			const height = (0.028 + Math.pow(tRand(), 2) * 0.06) * (0.7 + grove * 0.6);
 			const width = height * (0.7 + tRand() * 0.5);
 			dummy.position.set(x, h - height * 0.1 - camAlt + curveDropAt(x, z), z);
@@ -1962,7 +2049,33 @@
 			const frost = smoothstep(0.7, 1.4, h) * 1.6;
 			distant.push({ m: dummy.matrix.clone(), c: tint.setRGB(v + frost, v + frost, v * 1.15 + frost * 1.3).clone() });
 		}
-		addInstances(buildDistantTree(), distant, 0, false, { reflect: 0.35 });
+		addInstances(buildDistantTree(), distant, 0, false, { reflect: 0.12 }, makeDistantMat());
+
+		/* Far forest: the valleys and slopes behind the near hills, beyond where the layer above ends. */
+		const farForest: Inst[] = [];
+		const FAR_TARGET = lowPower ? 18000 : 55000;
+		for (let tries = 0; tries < FAR_TARGET * 6 && farForest.length < FAR_TARGET; tries++) {
+			const dist = 11.5 + Math.pow(tRand(), 0.8) * 85;
+			const angle = (tRand() - 0.5) * THREE.MathUtils.degToRad(170);
+			const x = Math.sin(angle) * dist;
+			const z = -Math.cos(angle) * dist;
+			const wx = worldX + x;
+			const wz = worldZ + z;
+			const grove = tNoiseCPU(wx * 0.9 + 17.1, wz * 0.9 - 3.3) * 0.7 + tNoiseCPU(wx * 3.0, wz * 3.0) * 0.3;
+			if (grove < 0.12 + tRand() * 0.14) continue;
+			const h = meshHeightAt(x, z);
+			if (h < 0.002 || h > 1.6 + tRand() * 0.5) continue;
+			// Taller with distance, so the canopy still reads as texture on far slopes.
+			const height = (0.06 + Math.pow(tRand(), 2) * 0.1) * (0.7 + grove * 0.6) * (0.8 + dist * 0.04);
+			const width = height * (0.7 + tRand() * 0.5);
+			dummy.position.set(x, h - height * 0.1 - camAlt + curveDropAt(x, z), z);
+			dummy.rotation.set(0, tRand() * 6.28, 0);
+			dummy.scale.set(width, height, width);
+			dummy.updateMatrix();
+			const v = 0.65 + tRand() * 0.7;
+			farForest.push({ m: dummy.matrix.clone(), c: tint.setRGB(v, v, v * 1.1).clone() });
+		}
+		addInstances(buildDistantTree(), farForest, 0, false, { reflect: 0 }, makeDistantMat());
 
 		/* Shore boulders */
 		const rockGeo = new THREE.IcosahedronGeometry(1, 0);
@@ -3080,7 +3193,7 @@
 					vec3 q = vec3(p.x, h * 3.0, p.z) * 4.5 + vec3(uTime * 0.07, 0.0, uTime * 0.025);
 					float n = noise(q) * 0.65 + noise(q * 2.7 - uTime * 0.05) * 0.35;
 					float bank = smoothstep(0.42, 0.78, n);
-					float d = exp(-h / 0.045) * bank * 1.6 + exp(-h / 0.22) * 0.06;
+					float d = exp(-h / 0.042) * bank * 1.45 + exp(-h / 0.18) * 0.03;
 					// Keep the house readable.
 					return d * mix(0.2, 1.0, smoothstep(0.06, 0.2, length(p - uLamp)));
 				}
@@ -3108,9 +3221,9 @@
 						float d = density(p);
 						float a = 1.0 - exp(-d * dt * 1.6);
 						float h = max(uCamAlt + p.y, 0.0);
-						vec3 amb = mix(vec3(0.022, 0.034, 0.062), vec3(0.075, 0.048, 0.064), smoothstep(0.0, 0.12, h));
+						vec3 amb = mix(vec3(0.010, 0.018, 0.036), vec3(0.016, 0.025, 0.046), smoothstep(0.0, 0.12, h));
 						vec3 toL = p - uLamp;
-						vec3 warm = vec3(0.60, 0.24, 0.06) * exp(-dot(toL, toL) * 160.0);
+						vec3 warm = vec3(0.75, 0.32, 0.08) * exp(-dot(toL, toL) * 145.0);
 						light += trans * a * (amb + warm);
 						trans *= 1.0 - a;
 					}
@@ -3145,10 +3258,10 @@
 				uniform float uFocus, uFar, uAspect;
 				float circleOfConfusion(float depth) {
 					float dist = exp2(depth * log2(uFar + 1.0)) - 1.0;
-					float farBlur = smoothstep(0.18, 0.85, 1.0 - uFocus / max(dist, 0.001));
+					float farBlur = 0.55 * smoothstep(0.30, 0.90, 1.0 - uFocus / max(dist, 0.001));
 					float nearBlur = smoothstep(0.30, 1.00, uFocus / max(dist, 0.001) - 1.0);
 					// The sky is held back so stars stay as small soft points.
-					farBlur *= 1.0 - 0.72 * smoothstep(30.0, 200.0, dist);
+					farBlur *= 1.0 - 0.96 * smoothstep(30.0, 200.0, dist);
 					return max(farBlur, nearBlur);
 				}
 				void main() {
@@ -3156,7 +3269,7 @@
 					vec4 fog = texture2D(tFog, vUv);
 					vec3 sum = texture2D(tScene, vUv).rgb * fog.a + fog.rgb;
 					float total = 1.0;
-					float radius = 0.0085 * centre;
+					float radius = 0.0055 * centre;
 					for (int i = 1; i <= 28; i++) {
 						float a = float(i) * 2.39996;
 						float r = sqrt(float(i) / 28.0) * radius;
@@ -3186,8 +3299,8 @@
 					vec3 c = texture2D(tScene, vUv).rgb;
 					c = any(isnan(c)) || any(isinf(c)) ? vec3(0.0) : min(c, vec3(4.0));
 					float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
-					float threshold = 0.24;
-					float knee = 0.26;
+					float threshold = 0.58;
+					float knee = 0.22;
 					float soft = clamp((luma - threshold + knee) / (2.0 * knee), 0.0, 1.0);
 					float contrib = max(luma - threshold, 0.0) + soft * soft * knee;
 					vec3 outC = c * (contrib / max(luma, 0.0001));
@@ -3250,7 +3363,7 @@
 				uTime: { value: 0 },
 				uScroll: { value: 0 },
 				uExposure: { value: 0 },
-				uDrawer: { value: 0 }
+
 			},
 			vertexShader: passVert,
 			fragmentShader: /* glsl */ `
@@ -3266,16 +3379,15 @@
 				uniform float uDof, uFocus, uFar;
 				float circleOfConfusion(float depth) {
 					float dist = exp2(depth * log2(uFar + 1.0)) - 1.0;
-					float farBlur = smoothstep(0.18, 0.85, 1.0 - uFocus / max(dist, 0.001));
+					float farBlur = 0.55 * smoothstep(0.30, 0.90, 1.0 - uFocus / max(dist, 0.001));
 					float nearBlur = smoothstep(0.30, 1.00, uFocus / max(dist, 0.001) - 1.0);
 					// The sky is held back so stars stay as small soft points.
-					farBlur *= 1.0 - 0.72 * smoothstep(30.0, 200.0, dist);
+					farBlur *= 1.0 - 0.96 * smoothstep(30.0, 200.0, dist);
 					return max(farBlur, nearBlur);
 				}
 				uniform float uTime;
 				uniform float uScroll;
 				uniform float uExposure;
-				uniform float uDrawer;
 
 				float hash(vec2 p) {
 					return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
@@ -3363,7 +3475,7 @@
 					vec2 ty = vec2(0.0, uTexel.y);
 					vec3 around = 0.25 * (texture2D(tScene, sharpUv + tx).rgb + texture2D(tScene, sharpUv - tx).rgb +
 						texture2D(tScene, sharpUv + ty).rgb + texture2D(tScene, sharpUv - ty).rgb);
-					sharp = max(sharp + (texture2D(tScene, sharpUv).rgb - around) * 0.35, vec3(0.0));
+					sharp = max(sharp + (texture2D(tScene, sharpUv).rgb - around) * 0.6, vec3(0.0));
 
 					vec4 fog = texture2D(tFog, sharpUv);
 					sharp = sharp * fog.a + fog.rgb;
@@ -3395,7 +3507,6 @@
 					vec3 clearCol = sharp + bloom * 0.38 + gloom * 0.44 + halation;
 					vec3 col = mix(clearCol, frostedCol, smoothstep(0.06, 0.85, wipe));
 
-					col = mix(col, (frostBlur + gloom * 0.35) * 0.68, uDrawer * 0.65);
 
 					float vig = pow(clamp(1.0 - r2 * 0.68, 0.0, 1.0), 1.45);
 					col *= mix(0.48, 1.0, vig);
@@ -3408,7 +3519,7 @@
 					col = mix(vec3(lum), col, 0.86);
 					col = mix(col, col * col * (3.0 - 2.0 * col), 0.22);
 					col *= mix(vec3(0.88, 1.0, 1.07), vec3(1.07, 1.0, 0.90), smoothstep(0.08, 0.60, lum));
-					col = col * 0.985 + vec3(0.008, 0.010, 0.013);
+					col = col * 0.992 + vec3(0.003, 0.005, 0.008);
 
 					col += (hash(gl_FragCoord.xy + fract(uTime * 0.31) * 47.0) - 0.5) * 0.024 * (1.0 - 0.5 * dot(col, vec3(0.333)));
 					gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
@@ -3421,6 +3532,10 @@
 		   15. Resize, Interactions & Dual-Pass Render Loop
 		   -------------------------------------------------------------- */
 		let renderScale = 1;
+		let gpuBegin = (_n: string) => {};
+		let gpuEnd = () => {};
+		let perfRefl = 0;
+		let perfMain = 0;
 		const updateSize = () => {
 			const w = Math.max(1, window.innerWidth);
 			const h = Math.max(1, window.innerHeight);
@@ -3463,7 +3578,7 @@
 		updateSize();
 		new ResizeObserver(updateSize).observe(stage);
 
-		const drawerOpen = () => document.documentElement.dataset.drawerOpen === 'true';
+		const placeOpen = () => !!(document.documentElement.dataset.about || document.documentElement.dataset.place);
 
 		let targetMx = 0.5;
 		let targetMy = 0.5;
@@ -3481,7 +3596,6 @@
 		let holdActive = false;
 		let targetExposure = 0;
 		let exposure = 0;
-		let drawerDim = 0;
 
 		let meteorAge = 99;
 		let nextAmbientMeteor = 11 + Math.random() * 10;
@@ -3538,7 +3652,7 @@
 		window.addEventListener(
 			'wheel',
 			(e) => {
-				if (drawerOpen()) return;
+				if (placeOpen()) return;
 				e.preventDefault();
 				adjustScroll(e.deltaY * 0.00075);
 			},
@@ -3546,7 +3660,7 @@
 		);
 
 		window.addEventListener('keydown', (e) => {
-			if (drawerOpen()) return;
+			if (placeOpen()) return;
 			if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
 				e.preventDefault();
 				adjustScroll(e.key === 'ArrowDown' ? 0.14 : -0.14);
@@ -3556,7 +3670,6 @@
 		stage.addEventListener(
 			'pointermove',
 			(e) => {
-				if (drawerOpen()) return;
 				const nx = e.clientX / Math.max(1, window.innerWidth);
 				const ny = 1 - e.clientY / Math.max(1, window.innerHeight);
 				targetMx = nx;
@@ -3578,7 +3691,7 @@
 		);
 
 		stage.addEventListener('pointerdown', (e) => {
-			if (drawerOpen() || e.button !== 0) return;
+			if (placeOpen() || e.button !== 0) return;
 			isPointerDown = true;
 			holdActive = false;
 			downTime = performance.now();
@@ -3586,25 +3699,18 @@
 			downY = e.clientY;
 		});
 
-		const releasePointer = (e?: PointerEvent) => {
+		const releasePointer = () => {
 			if (!isPointerDown) return;
-			const heldMs = performance.now() - downTime;
-			const moved = e ? Math.hypot(e.clientX - downX, e.clientY - downY) : 999;
-
 			isPointerDown = false;
 			if (holdActive) {
 				holdActive = false;
 				targetExposure = 0;
 				window.dispatchEvent(new CustomEvent('obs-hold', { detail: { active: false } }));
-			} else if (e && heldMs < 240 && moved < 12 && !drawerOpen()) {
-				const nx = e.clientX / Math.max(1, window.innerWidth);
-				const ny = 1 - e.clientY / Math.max(1, window.innerHeight);
-				spawnMeteor(nx, ny, false);
 			}
 		};
 
 		window.addEventListener('pointerup', releasePointer);
-		window.addEventListener('pointercancel', () => releasePointer());
+		window.addEventListener('pointercancel', releasePointer);
 
 		stage.addEventListener('pointerleave', () => {
 			lastWipeX = null;
@@ -3625,19 +3731,100 @@
 		let last = performance.now();
 		let lastMistStep = performance.now();
 
+		// Where the camera is heading: the wide opening shot, or one of the places.
+		type Shot = { yaw: number; pitch: number; fov: number; focus: number; sway: number };
+		const readPlace = (): 'home' | 'about' | 'projects' | 'experience' => {
+			const name = location.hash.slice(1);
+			return name === 'about' || name === 'projects' || name === 'experience' ? name : 'home';
+		};
+
+		// Projects looks over the jetty, Experience along the wooded shore.
+		const VIEWS = {
+			projects: { az: 9, dist: 0.57, lift: 0.012, fov: 25 },
+			experience: { az: 22, dist: 0.68, lift: 0.045, fov: 23 }
+		};
+
+		const shotFor = (name: ReturnType<typeof readPlace>): Shot => {
+			const aspect = skyUniforms.uAspect.value;
+			const wideFov = 46 - 12 * smoothstep(0.7, 1.5, aspect);
+			const portrait = aspect < 0.8;
+
+			if (name === 'home') {
+				const wideTan = Math.tan(THREE.MathUtils.degToRad(wideFov / 2));
+				return {
+					fov: wideFov,
+					yaw: Math.atan((aspect * wideTan) / 3) - CABIN_AZ,
+					pitch: THREE.MathUtils.degToRad(6.0 - 2.4 * smoothstep(0.7, 1.5, aspect)),
+					focus: CABIN_DIST,
+					sway: 1
+				};
+			}
+
+			let fov: number;
+			let bearing: number;
+			let dist: number;
+			let height: number;
+			if (name === 'about') {
+				// Zoom until the cabin spans a set share of the screen width.
+				dist = Math.hypot(cabin.position.x, cabin.position.z);
+				const span = portrait ? 0.45 : 0.16;
+				fov = THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(2 * Math.atan(0.09 / (2 * span * dist * aspect))), 9, wideFov);
+				bearing = CABIN_AZ;
+				height = cabin.position.y + 0.02;
+			} else {
+				const v = VIEWS[name];
+				dist = v.dist;
+				fov = portrait ? 38 : v.fov;
+				bearing = THREE.MathUtils.degToRad(v.az);
+				height = cabin.position.y + v.lift;
+			}
+
+			// The subject sits left of the side panel, or above the bottom sheet.
+			const tan = Math.tan(THREE.MathUtils.degToRad(fov / 2));
+			return {
+				fov,
+				yaw: Math.atan(aspect * tan * (portrait ? 0 : -0.34)) - bearing,
+				pitch: Math.atan2(height, dist) - Math.atan(tan * (portrait ? 0.4 : -0.05)),
+				focus: dist,
+				sway: 0.1
+			};
+		};
+
+		let visiting = readPlace();
+		let fromShot: Shot | null = null;
+		let shot: Shot | null = null;
+		let move = 1; // 0..1 progress of the current camera move
+
+		const syncPlace = () => {
+			const next = readPlace();
+			if (next === visiting) return;
+			fromShot = shot;
+			move = 0;
+			visiting = next;
+			targetScroll = 0;
+			// With reduced motion there is no loop, so jump there and draw once.
+			if (reduced) {
+				move = 1;
+				render();
+			}
+		};
+		window.addEventListener('obs-focus', syncPlace);
+		window.addEventListener('hashchange', syncPlace);
+		window.addEventListener('popstate', syncPlace);
+
 		const render = () => {
 			const now = performance.now();
 			const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
 			last = now;
 			const elapsed = (now - start) / 1000;
 
-			if (isPointerDown && !holdActive && now - downTime > 200 && !drawerOpen()) {
+			if (isPointerDown && !holdActive && now - downTime > 200 && !placeOpen()) {
 				holdActive = true;
 				targetExposure = 1;
 				window.dispatchEvent(new CustomEvent('obs-hold', { detail: { active: true } }));
 			}
 
-			if (!reduced && !drawerOpen() && elapsed > nextAmbientMeteor && meteorAge > 2.5) {
+			if (!reduced && !placeOpen() && elapsed > nextAmbientMeteor && meteorAge > 2.5) {
 				spawnMeteor(undefined, undefined, true);
 				nextAmbientMeteor = elapsed + 18 + Math.random() * 14;
 			}
@@ -3646,13 +3833,12 @@
 			const mLerp = 1 - Math.exp(-3.2 * dt);
 			const sLerp = 1 - Math.exp(-5.0 * dt);
 			const eLerp = 1 - Math.exp(-(targetExposure > exposure ? 1.4 : 2.8) * dt);
-			const dLerp = 1 - Math.exp(-5.5 * dt);
+
 
 			mx += (targetMx - mx) * mLerp;
 			my += (targetMy - my) * mLerp;
 			scroll += (targetScroll - scroll) * sLerp;
 			exposure += (targetExposure - exposure) * eLerp;
-			drawerDim += ((drawerOpen() ? 1 : 0) - drawerDim) * dLerp;
 
 			if (Math.abs(scroll - lastBroadcastScroll) > 0.002) {
 				lastBroadcastScroll = scroll;
@@ -3675,6 +3861,7 @@
 			waterUniforms.uTime.value = simTime;
 			skyUniforms.uTime.value = simTime;
 			skyUniforms.uExposure.value = exposure;
+			skyUniforms.uScroll.value = scroll;
 			skyUniforms.uMeteorAge.value = reduced ? 99 : meteorAge;
 			starUniforms.uTime.value = simTime;
 			starUniforms.uExposure.value = exposure;
@@ -3682,12 +3869,33 @@
 			compMat.uniforms.uTime.value = reduced ? 0 : elapsed;
 			compMat.uniforms.uScroll.value = scroll;
 			compMat.uniforms.uExposure.value = exposure;
-			compMat.uniforms.uDrawer.value = drawerDim;
 
-			const thirdYaw = Math.atan((skyUniforms.uAspect.value * skyUniforms.uTanHalfFov.value) / 3) - CABIN_AZ;
-			const yaw = thirdYaw + (reduced ? 0 : -(mx - 0.5) * 0.12);
-			const pitch =
-				THREE.MathUtils.degToRad(6.0 - 2.4 * smoothstep(0.7, 1.5, skyUniforms.uAspect.value) + scroll * 38.0) + (reduced ? 0 : (my - 0.5) * 0.10);
+			// 1.6 s move, eased at both ends. The target is recomputed so resizing stays correct.
+			move = Math.min(1, move + dt / 1.6);
+			const to = shotFor(visiting);
+			const from = fromShot ?? to;
+			const k = move * move * (3 - 2 * move);
+			const mix = (a: number, b: number) => a + (b - a) * k;
+			shot = {
+				yaw: mix(from.yaw, to.yaw),
+				pitch: mix(from.pitch, to.pitch),
+				fov: mix(from.fov, to.fov),
+				focus: mix(from.focus, to.focus),
+				sway: mix(from.sway, to.sway)
+			};
+
+			const tanHalf = Math.tan(THREE.MathUtils.degToRad(shot.fov / 2));
+			camera.fov = reflCamera.fov = shot.fov;
+			camera.updateProjectionMatrix();
+			reflCamera.updateProjectionMatrix();
+			skyUniforms.uTanHalfFov.value = tanHalf;
+			skyUniforms.uSkyZoom.value = Math.tan(THREE.MathUtils.degToRad(23)) / tanHalf;
+			dofUniforms.uFocus.value = compMat.uniforms.uFocus.value = shot.focus;
+
+			const sway = reduced ? 0 : shot.sway;
+			const yaw = shot.yaw - (mx - 0.5) * 0.12 * sway;
+			const pitch = shot.pitch + THREE.MathUtils.degToRad(scroll * 38.0) + (my - 0.5) * 0.10 * sway;
+
 			camera.position.set(0, 0, 0);
 			camera.rotation.set(pitch, yaw, 0, 'YXZ');
 			camera.updateMatrixWorld();
@@ -3721,7 +3929,11 @@
 				waterMesh.visible = false;
 				terrainUniforms.uClipWater.value = 1;
 				renderer.setRenderTarget(reflTarget);
+				const tr0 = renderer.info.render.triangles;
+				gpuBegin('refl');
 				renderer.render(scene, reflCamera);
+				gpuEnd();
+				perfRefl = renderer.info.render.triangles - tr0;
 				terrainUniforms.uClipWater.value = 0;
 				waterMesh.visible = true;
 			}
@@ -3729,11 +3941,16 @@
 			// 2. Main Linear HDR Scene Pass
 			syncSkyToCamera(camera);
 			renderer.setRenderTarget(sceneTarget);
+			const tm0 = renderer.info.render.triangles;
+			gpuBegin('main');
 			renderer.render(scene, camera);
+			gpuEnd();
+			perfMain = renderer.info.render.triangles - tm0;
 
 			// Mist pass (reads the depth written by the main pass)
 			fogMat.uniforms.uTime.value = simTime;
 			renderer.setRenderTarget(fogTarget);
+			gpuBegin('fog');
 			renderer.render(fogScene, quadCam);
 
 			if (useDof) {
@@ -3741,7 +3958,10 @@
 				renderer.render(dofScene, quadCam);
 			}
 
+			gpuEnd();
+
 			// 3. Soft-Knee HDR Extract -> Tight Bloom (1/4) + Wide Gloom (1/8)
+			gpuBegin('bloom');
 			renderer.setRenderTarget(bloomA);
 			renderer.render(extractScene, quadCam);
 
@@ -3755,9 +3975,13 @@
 			renderer.setRenderTarget(gloomA);
 			renderer.render(gloomV.scene, quadCam);
 
+			gpuEnd();
+
 			// 4. Final Optics + Edge Condensation -> ACES -> sRGB -> Film Color Grade
 			renderer.setRenderTarget(null);
+			gpuBegin('comp');
 			renderer.render(compScene, quadCam);
+			gpuEnd();
 		};
 
 		// Dynamic resolution: trade a little sharpness for smoothness on slower GPUs.
@@ -3776,7 +4000,7 @@
 			frameSum = 0;
 			fastWindows = avg < 18 ? fastWindows + 1 : 0;
 			let next = renderScale;
-			if (avg > 24) next = Math.max(0.85, renderScale - 0.05);
+			if (avg > 24) next = Math.max(0.8, renderScale - (avg > 33 ? 0.1 : 0.05));
 			else if (fastWindows >= 6) {
 				next = Math.min(1, renderScale + 0.1);
 				fastWindows = 0;
@@ -3785,6 +4009,75 @@
 				renderScale = next;
 				updateSize();
 			}
+		};
+
+		// Debug overlay: open the site with ?perf to see fps, draw calls and render scale.
+		let perfEl: HTMLElement | null = null;
+		let perfFrames = 0;
+		let perfLast = 0;
+		if (new URLSearchParams(location.search).has('perf')) {
+			renderer.info.autoReset = false;
+			perfEl = document.createElement('pre');
+			perfEl.style.cssText = 'position:fixed;left:8px;bottom:40px;z-index:99999;margin:0;padding:6px 8px;font:11px/1.4 monospace;color:#9f9;background:#0009;pointer-events:none';
+			document.body.appendChild(perfEl);
+		}
+		// GPU timers (EXT_disjoint_timer_query_webgl2): milliseconds per pass.
+		const gl2 = renderer.getContext() as WebGL2RenderingContext;
+		const tq = perfEl ? gl2.getExtension('EXT_disjoint_timer_query_webgl2') : null;
+		const gpuMs: Record<string, number> = {};
+		const gpuPending: { name: string; q: WebGLQuery }[] = [];
+		let gpuCur: { name: string; q: WebGLQuery } | null = null;
+		gpuBegin = (name: string) => {
+			if (!tq || gpuCur) return;
+			const q = gl2.createQuery()!;
+			gl2.beginQuery(tq.TIME_ELAPSED_EXT, q);
+			gpuCur = { name, q };
+		};
+		gpuEnd = () => {
+			if (!tq || !gpuCur) return;
+			gl2.endQuery(tq.TIME_ELAPSED_EXT);
+			gpuPending.push(gpuCur);
+			gpuCur = null;
+		};
+		const pollGpu = () => {
+			if (!tq) return;
+			const disjoint = gl2.getParameter(tq.GPU_DISJOINT_EXT);
+			while (gpuPending.length && gl2.getQueryParameter(gpuPending[0].q, gl2.QUERY_RESULT_AVAILABLE)) {
+				const { name, q } = gpuPending.shift()!;
+				if (!disjoint) {
+					const ms = gl2.getQueryParameter(q, gl2.QUERY_RESULT) / 1e6;
+					gpuMs[name] = gpuMs[name] === undefined ? ms : gpuMs[name] * 0.9 + ms * 0.1;
+				}
+				gl2.deleteQuery(q);
+			}
+		};
+		let topMeshes = '';
+		const meshBreakdown = () => {
+			const rows: { per: number; n: number; layers: number }[] = [];
+			scene.traverse((o) => {
+				const m = o as THREE.Mesh;
+				if (!m.isMesh) return;
+				const g = m.geometry;
+				const per = (g.index ? g.index.count : g.attributes.position.count) / 3;
+				const n = (m as THREE.InstancedMesh).isInstancedMesh ? (m as THREE.InstancedMesh).count : 1;
+				rows.push({ per, n, layers: m.layers.mask });
+			});
+			rows.sort((x, y) => y.per * y.n - x.per * x.n);
+			console.table(rows.slice(0, 25));
+			return 'top meshes (tris/inst x inst, layer mask)\n' + rows.slice(0, 8).map((r) => `${Math.round(r.per)} x ${r.n} = ${Math.round(r.per * r.n)}  L${r.layers}`).join('\n');
+		};
+		const updatePerf = (now: number) => {
+			pollGpu();
+			if (!topMeshes) topMeshes = meshBreakdown();
+			perfFrames++;
+			if (now - perfLast < 500) return;
+			const { render: r, memory: m } = renderer.info;
+			perfEl!.textContent =
+				`${Math.round((perfFrames * 1000) / (now - perfLast))} fps  scale ${renderScale.toFixed(2)}\n` +
+				`calls ${r.calls}  tris ${r.triangles}\nrefl ${perfRefl}  main ${perfMain}\ngeo ${m.geometries}  tex ${m.textures}\n` +
+				topMeshes + '\n' + (tq ? 'gpu ms ' + Object.entries(gpuMs).map(([k, v]) => `${k} ${v.toFixed(1)}`).join('  ') : 'gpu timer n/a');
+			perfFrames = 0;
+			perfLast = now;
 		};
 
 		const tick = (now: number) => {
@@ -3799,7 +4092,9 @@
 				return;
 			}
 			adaptResolution(now);
+			if (perfEl) renderer.info.reset();
 			render();
+			if (perfEl) updatePerf(now);
 			raf = requestAnimationFrame(tick);
 		};
 
@@ -3818,13 +4113,29 @@
 			}
 		};
 
-		requestAnimationFrame(() => {
-			render();
-			if (!reduced) play();
-		});
+		const firstFrame = () =>
+			requestAnimationFrame(() => {
+				render();
+				// Hold this frame while the loader animates: a live scene competes with it for the GPU.
+				if (!reduced) {
+					// If the loader already gave up, start right away.
+					if (document.documentElement.classList.contains('booting')) window.addEventListener('boot-done', play, { once: true });
+					else play();
+				}
+				// Tell the loader where the cabin windows are on screen, so the reveal opens from them.
+				const p = cabin.position.clone().add(new THREE.Vector3(0, 0.016, 0)).project(camera);
+				window.dispatchEvent(new CustomEvent('obs-ready', { detail: { x: (p.x + 1) / 2, y: (1 - p.y) / 2 } }));
+			});
+
+		// Prepare the shaders off the main thread where the browser can, so the loader keeps
+		// moving. The HDR target must be bound, or different shader variants get compiled.
+		renderer.setRenderTarget(sceneTarget);
+		const compiled = renderer.compileAsync(scene, camera);
+		renderer.setRenderTarget(null);
+		compiled.catch(() => {}).then(firstFrame);
 
 		document.addEventListener('visibilitychange', () => {
-			document.hidden ? pause() : play();
+			document.hidden ? pause() : document.documentElement.classList.contains('booting') || play();
 		});
 
 		canvas.addEventListener('webglcontextlost', (e) => {
@@ -3840,9 +4151,23 @@
 		});
 	};
 
+	// Two frames of delay let the loader paint before the heavy synchronous scene build.
+	const boot = () =>
+		// A short head start, so the loading frame is on screen and moving before the build blocks.
+		setTimeout(() => requestAnimationFrame(() =>
+			requestAnimationFrame(() => {
+				try {
+					initObservatory();
+				} catch (error) {
+					console.error(error);
+					window.dispatchEvent(new CustomEvent('obs-ready'));
+				}
+			})
+		), 300);
+
 	if (document.readyState === 'loading') {
-		document.addEventListener('DOMContentLoaded', initObservatory, { once: true });
+		document.addEventListener('DOMContentLoaded', boot, { once: true });
 	} else {
-		initObservatory();
+		boot();
 	}
 </script>

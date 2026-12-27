@@ -13,9 +13,9 @@ export const projects: Project[] = [
 	{
 		slug: 'microservices-for-bank-loan-use-cases',
 		screenshot: '/images/projects/microservices-for-bank-loan-use-cases.jpg',
-		name: 'Microservices for Bank Loan Use Cases',
+		name: 'Bank Loan Microservices',
 		description:
-			'This project explores the microservices architecture for Account, Card, and Loan services. It is part of a self-paced learning module focused on understanding microservices principles.',
+			'Account, card and loan services, split apart to study how microservices work together.',
 		github: 'https://github.com/elskow/learn-microservice-k8s',
 		stacks: ['Java Springboot', 'Docker', 'Kubernetes', 'Helm'],
 		date: '2024-05-10',
@@ -26,9 +26,9 @@ export const projects: Project[] = [
 		screenshot: '/images/projects/code-pair.jpg',
 		name: 'Code Pair',
 		description:
-			'Pair to pair coding platform for developers to collaborate on coding problems and interview preparation.',
+			'A shared coding room for solving problems and practising interviews together.',
 		github: 'https://github.com/elskow/codepair',
-		stacks: ['GO', 'React', 'Websockets', 'WebRTC'],
+		stacks: ['Go', 'React', 'Websockets', 'WebRTC'],
 		date: '2024-09-18',
 		priority: 1
 	},
@@ -37,7 +37,7 @@ export const projects: Project[] = [
 		screenshot: '/images/projects/tonesync.jpg',
 		name: 'ToneSync',
 		description:
-			'Smart webcam optimization tool for Hackintosh systems, enhancing video quality and color accuracy',
+			'Webcam tuning for Hackintosh, for cleaner video and truer colour.',
 		github: 'https://github.com/elskow/ToneSync',
 		stacks: ['Swift'],
 		date: '2024-12-01',
@@ -48,7 +48,7 @@ export const projects: Project[] = [
 		screenshot: '/images/projects/tutortoise.jpg',
 		name: 'Tutortoise',
 		description:
-			'AI-Driven Educational platform that connects learners with tutors, with sysrec and content moderation.',
+			'Connects learners with tutors, with AI-driven recommendations and moderation.',
 		github: 'https://github.com/tutortoise',
 		stacks: ['Express.Js', 'Google Cloud Platform', 'Go', 'ONNX Runtime', 'Vowpal Wabbit'],
 		date: '2024-12-10',

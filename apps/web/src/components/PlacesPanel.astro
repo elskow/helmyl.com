@@ -1,0 +1,321 @@
+---
+/* Projects and Experience: the camera moves there and a clean list sits beside the view,
+   built like AboutPanel. The URL (#projects, #experience) holds the state. */
+import Icon from '@/components/Icon.astro';
+import { sortedProjects } from '@/data/projects';
+
+export interface PlaceJob {
+	role: string;
+	company: string;
+	logo: string;
+	link: string;
+	location: string;
+	description: string;
+	start: string;
+	end: string | null;
+}
+
+const { jobs } = Astro.props as { jobs: PlaceJob[] };
+
+const fmt = (ym: string) => {
+	const [y, m] = ym.split('-').map(Number);
+	return new Date(y, m - 1).toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+};
+// Current and most recently finished first.
+const timeline = [...jobs].sort(
+	(a, b) => (b.end ?? '9999').localeCompare(a.end ?? '9999') || b.start.localeCompare(a.start)
+);
+---
+
+<aside class="place" data-place-panel aria-labelledby="place-title" inert>
+	<button type="button" class="place-close" data-place-close>Back to the valley <span aria-hidden="true">&times;</span></button>
+
+	<div class="place-content">
+		<header>
+			<h2 id="place-title" data-place-title>Selected work</h2>
+			<p data-place-intro></p>
+		</header>
+
+		<ul data-view="projects" data-heading="Selected work" data-intro="Side projects, built to learn by shipping." hidden>
+			{sortedProjects.map((p) => (
+				<li>
+					<a class="project" href={p.github} target="_blank" rel="noopener noreferrer">
+						<span class="thumb">
+							{p.screenshot && <img src={p.screenshot} alt="" width="1280" height="720" loading="lazy" decoding="async" />}
+						</span>
+						<span class="body">
+							<span class="top">
+								<span class="name">{p.name}</span>
+								<span class="when">{p.date.slice(0, 4)}</span>
+							</span>
+							<span class="summary">{p.description}</span>
+							<span class="tags">{p.stacks.join(' · ')}</span>
+						</span>
+						<Icon name="arrow-up-right" class="arrow" />
+					</a>
+				</li>
+			))}
+		</ul>
+
+		<ol data-view="experience" data-heading="Experience" data-intro="Banking systems, open source and developer infrastructure." hidden>
+			{timeline.map((j) => (
+				<li class="job">
+					<p class="when">{fmt(j.start)} – {j.end ? fmt(j.end) : 'Present'}</p>
+					<div>
+						<h3>{j.role}</h3>
+						<p class="company">
+							<a href={j.link} target="_blank" rel="noopener noreferrer">{j.company}</a>
+							<span>{j.location}</span>
+						</p>
+						<p class="summary">{j.description}</p>
+					</div>
+				</li>
+			))}
+		</ol>
+	</div>
+</aside>
+
+<style is:global>
+	.place {
+		position: fixed;
+		z-index: 30;
+		top: 0;
+		bottom: 0;
+		right: 0;
+		width: min(696px, 100%);
+		display: flex;
+		flex-direction: column;
+		padding: 76px 48px 40px 172px;
+		overflow-y: auto;
+		scrollbar-width: none;
+		background: linear-gradient(to right, transparent, rgba(5, 4, 8, 0.84) 26%, rgba(5, 4, 8, 0.95));
+		color: rgba(244, 240, 234, 0.7);
+		font-size: 13px;
+		line-height: 1.55;
+		opacity: 0;
+		visibility: hidden;
+		transform: translateX(24px);
+		transition: opacity 0.4s, transform 0.4s, visibility 0s 0.4s;
+	}
+	html[data-place] .place {
+		opacity: 1;
+		visibility: visible;
+		transform: none;
+		transition: opacity 0.7s 0.9s, transform 0.7s 0.9s, visibility 0s;
+	}
+	html[data-place] #main-content {
+		opacity: 0;
+		visibility: hidden;
+		transition: opacity 0.4s, visibility 0s 0.4s;
+	}
+	/* Auto margins centre short content and still let tall content scroll from the top. */
+	.place-content {
+		margin: auto 0;
+		display: flex;
+		flex-direction: column;
+		gap: 24px;
+	}
+	.place [hidden] {
+		display: none;
+	}
+	.place h2 {
+		font-size: 28px;
+		font-weight: 500;
+		line-height: 1.2;
+		letter-spacing: -0.025em;
+		color: #f4f0ea;
+	}
+	.place header p {
+		margin-top: 6px;
+		font-size: 14px;
+		color: rgba(244, 240, 234, 0.55);
+	}
+	.place li {
+		border-top: 1px solid rgba(244, 240, 234, 0.12);
+	}
+	.place li:last-child {
+		border-bottom: 1px solid rgba(244, 240, 234, 0.12);
+	}
+
+	.project {
+		display: grid;
+		grid-template-columns: 96px minmax(0, 1fr) 14px;
+		align-items: start;
+		gap: 16px;
+		padding: 16px 0;
+	}
+	.project .thumb {
+		display: block;
+		aspect-ratio: 4 / 3;
+		overflow: hidden;
+		border-radius: 4px;
+		background: #17161a;
+	}
+	.project img {
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+		filter: invert(0.92) hue-rotate(180deg) contrast(1.06) brightness(0.96);
+	}
+	.project .body {
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+	}
+	.project .top {
+		display: flex;
+		justify-content: space-between;
+		align-items: baseline;
+		gap: 12px;
+	}
+	.project .name,
+	.place h3 {
+		font-size: 15px;
+		font-weight: 500;
+		line-height: 1.35;
+		letter-spacing: -0.01em;
+		color: #f4f0ea;
+	}
+	.place .when,
+	.project .tags {
+		font-size: 11px;
+		color: rgba(244, 240, 234, 0.44);
+		font-variant-numeric: tabular-nums;
+	}
+	.project .arrow {
+		width: 14px;
+		height: 14px;
+		margin-top: 3px;
+		opacity: 0.35;
+		transition: opacity 0.2s, translate 0.2s;
+	}
+	.project:hover .arrow,
+	.project:focus-visible .arrow {
+		opacity: 1;
+		translate: 2px -2px;
+	}
+	.project .name {
+		text-decoration: underline transparent;
+		text-underline-offset: 4px;
+		transition: text-decoration-color 0.2s;
+	}
+	.project:hover .name,
+	.project:focus-visible .name {
+		text-decoration-color: var(--obs-accent, #d94336);
+	}
+
+	.job {
+		display: grid;
+		grid-template-columns: 128px minmax(0, 1fr);
+		gap: 16px;
+		padding: 15px 0;
+	}
+	.job .when {
+		white-space: nowrap;
+		padding-top: 3px;
+	}
+	.job .company {
+		display: flex;
+		flex-wrap: wrap;
+		column-gap: 8px;
+		margin-bottom: 4px;
+		font-size: 12px;
+		color: rgba(244, 240, 234, 0.44);
+	}
+	.job .company a {
+		color: #f4f0ea;
+		text-decoration: underline;
+		text-decoration-color: rgba(244, 240, 234, 0.3);
+		text-underline-offset: 3px;
+	}
+
+	.place-close {
+		position: absolute;
+		top: 16px;
+		right: 24px;
+		min-height: 44px;
+		font-size: 13px;
+		color: #f4f0ea;
+		background: none;
+		border: 0;
+		cursor: pointer;
+	}
+	@media (max-aspect-ratio: 4/5) {
+		.place {
+			top: auto;
+			width: 100%;
+			max-height: 62dvh;
+			padding: 64px 24px 28px;
+			background: linear-gradient(to bottom, transparent, rgba(5, 4, 8, 0.94) 14%);
+		}
+		.place-close {
+			top: 18px;
+		}
+		.place-content {
+			gap: 16px;
+		}
+		.place h2 {
+			font-size: 22px;
+		}
+		.project {
+			grid-template-columns: minmax(0, 1fr) 14px;
+		}
+		.project .thumb {
+			display: none;
+		}
+		.job {
+			grid-template-columns: minmax(0, 1fr);
+			gap: 4px;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.place,
+		html[data-place] .place {
+			transform: none;
+			transition: none;
+		}
+	}
+</style>
+
+<script>
+	const root = document.documentElement;
+	const panel = document.querySelector<HTMLElement>('[data-place-panel]')!;
+	const close = panel.querySelector<HTMLButtonElement>('[data-place-close]')!;
+	const title = panel.querySelector<HTMLElement>('[data-place-title]')!;
+	const intro = panel.querySelector<HTMLElement>('[data-place-intro]')!;
+	const views = Array.from(panel.querySelectorAll<HTMLElement>('[data-view]'));
+	let opener: HTMLElement | null = null;
+
+	const sync = () => {
+		const view = views.find((v) => `#${v.dataset.view}` === location.hash);
+		const wasOpen = !panel.inert;
+		panel.inert = !view;
+		if (!view) {
+			if (!wasOpen) return;
+			delete root.dataset.place;
+			setTimeout(() => opener?.focus({ preventScroll: true }), 450);
+			return;
+		}
+		if (!wasOpen) {
+			opener = document.activeElement as HTMLElement | null;
+			// Focus once the panel is visible.
+			setTimeout(() => !panel.inert && close.focus({ preventScroll: true }), 950);
+		}
+		root.dataset.place = view.dataset.view;
+		title.textContent = view.dataset.heading!;
+		intro.textContent = view.dataset.intro!;
+		views.forEach((v) => (v.hidden = v !== view));
+		panel.scrollTop = 0;
+	};
+
+	const leave = () => {
+		if (panel.inert) return;
+		history.replaceState(null, '', location.pathname + location.search);
+		window.dispatchEvent(new PopStateEvent('popstate'));
+	};
+	close.addEventListener('click', leave);
+	window.addEventListener('keydown', (e) => e.key === 'Escape' && leave());
+	window.addEventListener('hashchange', sync);
+	window.addEventListener('popstate', sync);
+	sync();
+</script>

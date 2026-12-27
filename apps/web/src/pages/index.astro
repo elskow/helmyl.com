@@ -1,10 +1,12 @@
 ---
 import Base from '@/layouts/Base.astro';
 import ObservatoryGlass from '@/components/ObservatoryGlass.astro';
-import PortfolioDrawer, { type DrawerJob } from '@/components/PortfolioDrawer.astro';
+import PlacesPanel, { type PlaceJob } from '@/components/PlacesPanel.astro';
 import Icon from '@/components/Icon.astro';
+import BootLoader from '@/components/BootLoader.astro';
+import AboutPanel from '@/components/AboutPanel.astro';
 
-export const experience: DrawerJob[] = [
+export const experience: PlaceJob[] = [
 	{
 		role: 'Scala Software Engineer',
 		company: 'Ziverge (Zio)',
@@ -13,7 +15,7 @@ export const experience: DrawerJob[] = [
 		end: '2026-03',
 		location: 'New York, US · Remote, Freelance',
 		description:
-			'Maintained zio-blocks, a Scala library for compositional, type-safe data schemas in the ZIO ecosystem.',
+			'Maintained zio-blocks, a Scala library for type-safe, composable data schemas.',
 		link: 'https://www.ziverge.com/'
 	},
 	{
@@ -24,7 +26,7 @@ export const experience: DrawerJob[] = [
 		end: '2026-03',
 		location: 'Central Jakarta, ID · On-site',
 		description:
-			'Developed enterprise banking applications using Java EE and EJB for B2B financial systems.',
+			'Built B2B banking applications with Java EE and EJB.',
 		link: 'https://www.bca.co.id/'
 	},
 	{
@@ -35,7 +37,7 @@ export const experience: DrawerJob[] = [
 		end: '2025-10',
 		location: 'New York, US · Remote',
 		description:
-			'Worked on Cloud Native service degradation rules (CRE) for reliability problem detection.',
+			'Wrote CRE rules that catch reliability problems in cloud native services.',
 		link: 'https://www.prequel.co/'
 	},
 	{
@@ -46,7 +48,7 @@ export const experience: DrawerJob[] = [
 		end: '2025-06',
 		location: 'San Francisco, US · Remote',
 		description:
-			'Contributed to GLQL, ported the GraphQL language parser from JavaScript to Rust.',
+			'Contributed to GLQL by porting its parser from JavaScript to Rust.',
 		link: 'https://gitlab.com/'
 	},
 	{
@@ -57,7 +59,7 @@ export const experience: DrawerJob[] = [
 		end: '2025-01',
 		location: 'Jakarta, ID · Remote',
 		description:
-			'Google-backed program focused on machine learning, TensorFlow, and cloud deployment.',
+			'A Google-backed programme in machine learning, TensorFlow and cloud deployment.',
 		link: 'https://grow.google/intl/id_id/bangkit/'
 	}
 ];
@@ -68,6 +70,7 @@ const pageDescription =
 ---
 
 <Base title={pageTitle} description={pageDescription} path="/" ogImage="/og/home.png">
+	<BootLoader />
 	<ObservatoryGlass />
 
 	<!-- Minimal Swiss vertical gaze elevation gauge (right edge) -->
@@ -78,8 +81,8 @@ const pageDescription =
 		<div class="relative w-px h-14 bg-white/15 rounded-full">
 			<span
 				data-elev-pip
-				class="absolute left-1/2 -translate-x-1/2 w-[5px] h-[5px] rounded-full bg-[#D94336] transition-transform duration-100"
-				style="bottom: 0%;"
+				class="absolute left-1/2 -translate-x-1/2 w-1.25 h-1.25 rounded-full bg-[#D94336] transition-transform duration-100"
+				style="bottom: 0;"
 			></span>
 		</div>
 	</div>
@@ -87,19 +90,17 @@ const pageDescription =
 	<main id="main-content" class="pointer-events-none fixed inset-0 z-20 p-6 sm:p-8 flex flex-col justify-between">
 		<!-- Top Row -->
 		<div class="flex items-start justify-between gap-4">
-			<!-- Top-left: Identity (opens About tab) -->
-			<button
-				type="button"
-				data-open-tab="about"
-				class="pointer-events-auto text-left space-y-0.5 group cursor-pointer"
+			<!-- Top-left: Identity -->
+			<div
+				class="space-y-0.5"
 			>
-				<h1 class="hud-link text-[11px] sm:text-xs font-medium uppercase tracking-[0.16em] text-[#F4F0EA] group-hover:text-white transition-colors">
+				<h1 class="hud-link text-[11px] sm:text-xs font-medium uppercase tracking-[0.16em] text-[#F4F0EA]">
 					Helmy Luqmanulhakim
 				</h1>
 				<p class="hud-link text-[11px] text-[#F4F0EA]/60 tracking-[0.02em]">
 					Software design &amp; engineering
 				</p>
-			</button>
+			</div>
 
 			<!-- Top-right: Quiet presence (location, local time & live gaze elevation) -->
 			<div class="pointer-events-auto hud-link inline-flex items-center gap-2 text-[11px] uppercase tracking-[0.12em] text-[#F4F0EA]/65 tabular-nums">
@@ -118,19 +119,9 @@ const pageDescription =
 
 		<!-- Bottom Row -->
 		<div class="flex flex-wrap items-end justify-between gap-4">
-			<!-- Bottom-left: Opt-in reactive room tone & night air -->
-			<button
-				type="button"
-				data-btn-sound
-				aria-pressed="false"
-				class="pointer-events-auto hud-link text-[11px] uppercase tracking-[0.12em] text-[#F4F0EA]/65 hover:text-[#F4F0EA] transition-colors cursor-pointer"
-			>
-				Sound Off
-			</button>
-
-			<!-- Bottom-right: Navigation + Drawer triggers -->
+			<!-- Bottom-right: Navigation -->
 			<nav
-				class="pointer-events-auto flex flex-wrap items-center gap-x-5 gap-y-2 text-[11px] uppercase tracking-[0.12em]"
+				class="pointer-events-auto ml-auto flex flex-wrap items-center gap-x-5 gap-y-2 text-[11px] uppercase tracking-[0.12em]"
 				aria-label="Primary links"
 			>
 				<button
@@ -147,6 +138,14 @@ const pageDescription =
 					class="hud-link text-[#F4F0EA] font-medium hover:text-[#D94336] transition-colors cursor-pointer"
 				>
 					Experience
+				</button>
+
+				<button
+					type="button"
+					data-open-tab="about"
+					class="hud-link text-[#F4F0EA] font-medium hover:text-[#D94336] transition-colors cursor-pointer"
+				>
+					About
 				</button>
 
 				<span class="h-3 w-px bg-white/20 hidden sm:inline-block" aria-hidden="true"></span>
@@ -181,16 +180,36 @@ const pageDescription =
 		</div>
 	</main>
 
-	<PortfolioDrawer jobs={experience} />
+	<AboutPanel />
+	<PlacesPanel jobs={experience} />
+
+	<!-- Sound controls sit outside main, so they stay reachable while visiting a place -->
+	<div class="sound-controls fixed z-40 left-6 sm:left-8 bottom-20 sm:bottom-8 flex gap-5 text-[11px] uppercase tracking-[0.12em]">
+		<button type="button" data-btn-sound aria-pressed="false" class="hud-link uppercase text-[#F4F0EA]/65 hover:text-[#F4F0EA] transition-colors cursor-pointer">
+			Sound Off
+		</button>
+		<button type="button" data-btn-music aria-pressed="true" hidden class="hud-link uppercase text-[#F4F0EA]/65 hover:text-[#F4F0EA] transition-colors cursor-pointer">
+			Music On
+		</button>
+	</div>
 </Base>
 
 <style>
+	/* On phones the bottom sheet covers this corner. */
+	@media (max-aspect-ratio: 4/5) {
+		:global(html[data-place]) .sound-controls,
+		:global(html[data-about]) .sound-controls {
+			display: none;
+		}
+	}
 	.hud-link {
 		text-shadow: 0 1px 12px rgba(0, 0, 0, 0.55);
 	}
 </style>
 
 <script>
+	import { initSound } from '@/scripts/soundscape';
+
 	// 1. Live Surabaya clock (WIB / Asia/Jakarta)
 	const timeEl = document.querySelector<HTMLElement>('[data-local-time]');
 	const elevDegEl = document.querySelector<HTMLElement>('[data-elev-deg]');
@@ -210,9 +229,10 @@ const pageDescription =
 	updateClock();
 	setInterval(updateClock, 15_000);
 
-	// 2. Drawer triggers + quiet keyboard shortcuts (P / E / A / M)
+	// 2. Place triggers + quiet keyboard shortcuts (P / E / A / M)
 	const openTab = (tab: string) => {
-		window.dispatchEvent(new CustomEvent('obs-open-drawer', { detail: { tab } }));
+		// Every section is a place in the scene, addressed by the URL so Back works.
+		location.hash = tab;
 	};
 
 	document.querySelectorAll<HTMLButtonElement>('[data-open-tab]').forEach((btn) => {
@@ -227,130 +247,22 @@ const pageDescription =
 		if (key === 'p') openTab('projects');
 		else if (key === 'e') openTab('experience');
 		else if (key === 'a') openTab('about');
-		else if (key === 'm') soundBtn?.click();
+		else if (key === 'm') sound.toggle();
 	});
 
-	// 3. Reactive Room Tone, Night Air, Dark-Adapt Swell & Meteor Chime
-	const soundBtn = document.querySelector<HTMLButtonElement>('[data-btn-sound]');
-	let audioCtx: AudioContext | null = null;
-	let masterGain: GainNode | null = null;
-	let airFilter: BiquadFilterNode | null = null;
-	let holdGain: GainNode | null = null;
-	let soundOn = false;
+	// 3. Music and night sounds (see src/scripts/soundscape.ts)
+	const sound = initSound();
 
-	const ensureAudio = () => {
-		if (audioCtx) return;
-		const Ctx =
-			window.AudioContext ||
-			(window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-		if (!Ctx) return;
-
-		audioCtx = new Ctx();
-		masterGain = audioCtx.createGain();
-		masterGain.gain.value = 0;
-
-		// Soft brown noise for natural night air
-		const bufferSize = audioCtx.sampleRate * 4;
-		const noiseBuffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
-		const output = noiseBuffer.getChannelData(0);
-		let lastOut = 0;
-		for (let i = 0; i < bufferSize; i++) {
-			const white = Math.random() * 2 - 1;
-			output[i] = (lastOut + 0.02 * white) / 1.02;
-			lastOut = output[i];
-			output[i] *= 2.4;
-		}
-
-		const air = audioCtx.createBufferSource();
-		air.buffer = noiseBuffer;
-		air.loop = true;
-
-		airFilter = audioCtx.createBiquadFilter();
-		airFilter.type = 'lowpass';
-		airFilter.frequency.value = 230;
-
-		const airGain = audioCtx.createGain();
-		airGain.gain.value = 0.34;
-
-		// Faint warm room resonance
-		const hum = audioCtx.createOscillator();
-		hum.type = 'sine';
-		hum.frequency.value = 58;
-		const humGain = audioCtx.createGain();
-		humGain.gain.value = 0.07;
-
-		// Gentle harmonic overtone that swells in during press-and-hold dark adaptation
-		const holdOsc = audioCtx.createOscillator();
-		holdOsc.type = 'sine';
-		holdOsc.frequency.value = 116;
-		holdGain = audioCtx.createGain();
-		holdGain.gain.value = 0;
-
-		air.connect(airFilter);
-		airFilter.connect(airGain);
-		airGain.connect(masterGain);
-
-		hum.connect(humGain);
-		humGain.connect(masterGain);
-
-		holdOsc.connect(holdGain);
-		holdGain.connect(masterGain);
-
-		masterGain.connect(audioCtx.destination);
-		air.start();
-		hum.start();
-		holdOsc.start();
-	};
-
-	const playMeteorChime = () => {
-		if (!soundOn || !audioCtx) return;
-		const t = audioCtx.currentTime;
-		const osc = audioCtx.createOscillator();
-		const g = audioCtx.createGain();
-		osc.type = 'sine';
-		osc.frequency.setValueAtTime(880, t);
-		osc.frequency.exponentialRampToValueAtTime(520, t + 0.55);
-		g.gain.setValueAtTime(0.0001, t);
-		g.gain.linearRampToValueAtTime(0.028, t + 0.03);
-		g.gain.exponentialRampToValueAtTime(0.0001, t + 0.65);
-		osc.connect(g);
-		g.connect(audioCtx.destination);
-		osc.start(t);
-		osc.stop(t + 0.7);
-	};
-
-	soundBtn?.addEventListener('click', () => {
-		ensureAudio();
-		if (!audioCtx || !masterGain) return;
-		if (audioCtx.state === 'suspended') audioCtx.resume();
-		soundOn = !soundOn;
-		const now = audioCtx.currentTime;
-		masterGain.gain.cancelScheduledValues(now);
-		masterGain.gain.linearRampToValueAtTime(soundOn ? 0.12 : 0, now + 0.9);
-		soundBtn.textContent = soundOn ? 'Sound On' : 'Sound Off';
-		soundBtn.setAttribute('aria-pressed', soundOn ? 'true' : 'false');
-	});
-
-	// Sync HUD elevation & reactive audio with ObservatoryGlass events
+	// HUD elevation and presence dot follow the scene
 	window.addEventListener('obs-scroll', (e) => {
 		const val = Number((e as CustomEvent<{ value?: number }>).detail?.value ?? 0);
 		const deg = Math.round(12 + val * 42);
 		if (elevDegEl) elevDegEl.textContent = `+${deg}°`;
 		if (elevPipEl) elevPipEl.style.bottom = `${(val * 100).toFixed(1)}%`;
-		if (soundOn && audioCtx && airFilter) {
-			airFilter.frequency.setTargetAtTime(230 + val * 190, audioCtx.currentTime, 0.12);
-		}
 	});
 
 	window.addEventListener('obs-hold', (e) => {
 		const active = Boolean((e as CustomEvent<{ active?: boolean }>).detail?.active);
-		if (presenceDot) {
-			presenceDot.style.transform = active ? 'scale(1.45)' : 'scale(1)';
-		}
-		if (soundOn && audioCtx && holdGain) {
-			holdGain.gain.setTargetAtTime(active ? 0.06 : 0, audioCtx.currentTime, 0.35);
-		}
+		if (presenceDot) presenceDot.style.transform = active ? 'scale(1.45)' : 'scale(1)';
 	});
-
-	window.addEventListener('obs-meteor', playMeteorChime);
 </script>
