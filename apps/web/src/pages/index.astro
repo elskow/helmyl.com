@@ -1,23 +1,16 @@
 ---
 import Base from '@/layouts/Base.astro';
-import HeroHalftone from '@/components/HeroHalftone.astro';
-import SiteFooter from '@/components/SiteFooter.astro';
+import ObservatoryGlass from '@/components/ObservatoryGlass.astro';
+import PortfolioDrawer, { type DrawerJob } from '@/components/PortfolioDrawer.astro';
 import Icon from '@/components/Icon.astro';
-import BentoGrid from '@/components/BentoGrid.astro';
-import { sortedProjects } from '@/data/projects';
-import ExperienceTimeline from '@/components/ExperienceTimeline.astro';
-import GitHubContributions from '@/components/GitHubContributions.astro';
 
-const projects = sortedProjects;
-
-export const experience = [
+export const experience: DrawerJob[] = [
 	{
 		role: 'Scala Software Engineer',
 		company: 'Ziverge (Zio)',
 		logo: '/images/companies/ziverge.png',
 		start: '2025-12',
 		end: '2026-03',
-		date: 'Dec 2025 - Mar 2026',
 		location: 'New York, US · Remote, Freelance',
 		description:
 			'Maintained zio-blocks, a Scala library for compositional, type-safe data schemas in the ZIO ecosystem.',
@@ -28,8 +21,7 @@ export const experience = [
 		company: 'Bank Central Asia',
 		logo: '/images/companies/bca.png',
 		start: '2025-03',
-		end: '2025-12',
-		date: 'Mar 2025 - Dec 2025',
+		end: '2026-03',
 		location: 'Central Jakarta, ID · On-site',
 		description:
 			'Developed enterprise banking applications using Java EE and EJB for B2B financial systems.',
@@ -41,7 +33,6 @@ export const experience = [
 		logo: '/images/companies/prequel.png',
 		start: '2025-06',
 		end: '2025-10',
-		date: 'Jun 2025 - Oct 2025',
 		location: 'New York, US · Remote',
 		description:
 			'Worked on Cloud Native service degradation rules (CRE) for reliability problem detection.',
@@ -53,7 +44,6 @@ export const experience = [
 		logo: '/images/companies/gitlab.svg',
 		start: '2025-04',
 		end: '2025-06',
-		date: 'Apr 2025 - Jun 2025',
 		location: 'San Francisco, US · Remote',
 		description:
 			'Contributed to GLQL, ported the GraphQL language parser from JavaScript to Rust.',
@@ -65,7 +55,6 @@ export const experience = [
 		logo: '/images/companies/bangkit.png',
 		start: '2024-09',
 		end: '2025-01',
-		date: 'Sep 2024 - Jan 2025',
 		location: 'Jakarta, ID · Remote',
 		description:
 			'Google-backed program focused on machine learning, TensorFlow, and cloud deployment.',
@@ -79,153 +68,289 @@ const pageDescription =
 ---
 
 <Base title={pageTitle} description={pageDescription} path="/" ogImage="/og/home.png">
-	<div class="relative">
-		<HeroHalftone />
-	</div>
-	<main
-		id="main-content"
-		class="relative max-w-3xl mx-auto px-4 sm:px-6 pt-0 pb-12 md:pb-24 min-h-screen text-neutral-900 font-sans"
+	<ObservatoryGlass />
+
+	<!-- Minimal Swiss vertical gaze elevation gauge (right edge) -->
+	<div
+		class="pointer-events-none fixed right-6 sm:right-8 top-1/2 -translate-y-1/2 z-20 hidden sm:flex flex-col items-center gap-2"
+		aria-hidden="true"
 	>
-		<div class="relative space-y-24">
-			<section class="space-y-8 pt-40 md:pt-64">
-				<div class="w-12 h-12 bg-neutral-100 rounded-sm overflow-hidden border border-neutral-200">
-					<img
-						src="/images/avatar.jpg"
-						alt="Helmy Luqmanulhakim"
-						width="48"
-						height="48"
-						fetchpriority="high"
-						decoding="async"
-						class="w-full h-full object-cover grayscale hover:grayscale-0 transition-all duration-500 ease-out"
-					/>
-				</div>
+		<div class="relative w-px h-14 bg-white/15 rounded-full">
+			<span
+				data-elev-pip
+				class="absolute left-1/2 -translate-x-1/2 w-[5px] h-[5px] rounded-full bg-[#D94336] transition-transform duration-100"
+				style="bottom: 0%;"
+			></span>
+		</div>
+	</div>
 
-				<div class="space-y-1">
-					<h1 class="text-xl sm:text-2xl font-medium tracking-tight text-neutral-950">
-						Helmy Luqmanulhakim
-					</h1>
-					<p class="text-base sm:text-lg text-neutral-500">
-						Software design &amp; engineering
-					</p>
-					<p class="text-sm text-neutral-400">Surabaya, ID</p>
-				</div>
+	<main id="main-content" class="pointer-events-none fixed inset-0 z-20 p-6 sm:p-8 flex flex-col justify-between">
+		<!-- Top Row -->
+		<div class="flex items-start justify-between gap-4">
+			<!-- Top-left: Identity (opens About tab) -->
+			<button
+				type="button"
+				data-open-tab="about"
+				class="pointer-events-auto text-left space-y-0.5 group cursor-pointer"
+			>
+				<h1 class="hud-link text-[11px] sm:text-xs font-medium uppercase tracking-[0.16em] text-[#F4F0EA] group-hover:text-white transition-colors">
+					Helmy Luqmanulhakim
+				</h1>
+				<p class="hud-link text-[11px] text-[#F4F0EA]/60 tracking-[0.02em]">
+					Software design &amp; engineering
+				</p>
+			</button>
 
-				<div class="space-y-4 max-w-lg text-sm sm:text-base leading-relaxed text-neutral-600">
-					<p>
-						I build high-performance web systems and data infrastructure. Previously
-						writing{' '}
-						<Icon
-							name="scala"
-							class="w-4 h-4 inline-block -mt-0.5 text-neutral-900 align-middle"
-						/>{' '}
-						Scala at{' '}
-						<a
-							href="https://www.ziverge.com"
-							target="_blank"
-							class="text-neutral-900 border-b border-neutral-200 hover:border-neutral-900 transition-colors"
-						>
-							Ziverge
-						</a>{' '}
-						and{' '}
-						<Icon
-							name="java"
-							class="w-4 h-4 inline-block -mt-0.5 text-neutral-900 align-middle"
-						/>{' '}
-						Java at{' '}
-						<a
-							href="https://www.bca.co.id"
-							target="_blank"
-							class="text-neutral-900 border-b border-neutral-200 hover:border-neutral-900 transition-colors"
-						>
-							{' '}
-							Bank Central Asia.
-						</a>
-					</p>
-					<p>Focused on scalability, clean architecture, and developer experience.</p>
-				</div>
+			<!-- Top-right: Quiet presence (location, local time & live gaze elevation) -->
+			<div class="pointer-events-auto hud-link inline-flex items-center gap-2 text-[11px] uppercase tracking-[0.12em] text-[#F4F0EA]/65 tabular-nums">
+				<span
+					data-presence-dot
+					class="w-1.5 h-1.5 rounded-full bg-[#D94336] transition-transform duration-500"
+					aria-hidden="true"
+				></span>
+				<span>Surabaya</span>
+				<span class="text-[#F4F0EA]/30" aria-hidden="true">&middot;</span>
+				<span data-local-time>--:-- WIB</span>
+				<span class="hidden sm:inline text-[#F4F0EA]/30" aria-hidden="true">&middot;</span>
+				<span data-elev-deg class="hidden sm:inline text-[#F4F0EA]/45">+12&deg;</span>
+			</div>
+		</div>
 
-				<div class="flex flex-wrap items-center gap-3 sm:gap-4 pt-2">
-					<a
-						href="https://linkedin.com/in/helmyl"
-						target="_blank"
-						class="text-xs font-medium bg-neutral-100 hover:bg-neutral-200 active:bg-neutral-200 text-neutral-900 px-4 py-2.5 sm:px-3 sm:py-2 rounded-sm transition-colors flex items-center gap-1 min-h-[44px] sm:min-h-0"
-					>
-						LinkedIn <Icon name="arrow-up-right" class="w-3 h-3 text-neutral-500" />
-					</a>
+		<!-- Bottom Row -->
+		<div class="flex flex-wrap items-end justify-between gap-4">
+			<!-- Bottom-left: Opt-in reactive room tone & night air -->
+			<button
+				type="button"
+				data-btn-sound
+				aria-pressed="false"
+				class="pointer-events-auto hud-link text-[11px] uppercase tracking-[0.12em] text-[#F4F0EA]/65 hover:text-[#F4F0EA] transition-colors cursor-pointer"
+			>
+				Sound Off
+			</button>
 
-					<a
-						href="mailto:helmyl.work@gmail.com"
-						class="text-xs font-medium border border-neutral-200 hover:border-neutral-900 active:border-neutral-900 text-neutral-600 hover:text-neutral-900 px-4 py-2.5 sm:px-3 sm:py-2 rounded-sm transition-colors flex items-center gap-1 min-h-[44px] sm:min-h-0"
-					>
-						Email <Icon name="at-sign" class="w-3 h-3 text-neutral-400" />
-					</a>
-				</div>
-			</section>
-
-			<section aria-labelledby="section-activity">
-				<h2
-					id="section-activity"
-					class="text-neutral-400 text-xs sm:text-sm uppercase tracking-wider mb-6 select-none"
+			<!-- Bottom-right: Navigation + Drawer triggers -->
+			<nav
+				class="pointer-events-auto flex flex-wrap items-center gap-x-5 gap-y-2 text-[11px] uppercase tracking-[0.12em]"
+				aria-label="Primary links"
+			>
+				<button
+					type="button"
+					data-open-tab="projects"
+					class="hud-link text-[#F4F0EA] font-medium hover:text-[#D94336] transition-colors cursor-pointer"
 				>
-					Activity
-				</h2>
-				<GitHubContributions server:defer>
-					<div slot="fallback" aria-hidden="true">
-						<div class="flex items-baseline justify-between mb-3">
-							<div class="flex items-center gap-2">
-								<div class="h-3 w-8 rounded skeleton"></div>
-								<div class="h-2.5 w-44 rounded skeleton"></div>
-							</div>
-							<div class="h-2.5 w-16 rounded skeleton"></div>
-						</div>
-						<div class="flex gap-3 overflow-x-auto pb-3 pt-1 -mb-1 thin-scrollbar">
-							<div class="hidden sm:flex flex-col gap-1 pt-[18px] shrink-0">
-								<div class="h-1.5 w-6 rounded skeleton"></div>
-								<div class="h-1.5 w-6 rounded skeleton mt-[19px]"></div>
-								<div class="h-1.5 w-6 rounded skeleton mt-[19px]"></div>
-							</div>
-							<div class="w-full grid grid-rows-7 gap-[3px] min-w-[506px]">
-								{Array.from({ length: 7 }).map(() => (
-									<div class="flex gap-[3px]">
-										{Array.from({ length: 53 }).map(() => (
-											<div class="h-[11px] flex-1 rounded-[2.5px] skeleton opacity-60"></div>
-										))}
-									</div>
-								))}
-							</div>
-						</div>
-					</div>
-				</GitHubContributions>
-			</section>
+					Projects
+				</button>
 
-			<section aria-labelledby="section-experience">
-				<h2
-					id="section-experience"
-					class="text-neutral-400 text-xs sm:text-sm uppercase tracking-wider mb-6 select-none"
+				<button
+					type="button"
+					data-open-tab="experience"
+					class="hud-link text-[#F4F0EA] font-medium hover:text-[#D94336] transition-colors cursor-pointer"
 				>
 					Experience
-				</h2>
-				<ExperienceTimeline jobs={experience} />
-			</section>
+				</button>
 
-			<section class="relative max-w-[76rem] mx-auto mt-24" aria-label="Projects and stack">
-				<BentoGrid projects={projects} />
-			</section>
+				<span class="h-3 w-px bg-white/20 hidden sm:inline-block" aria-hidden="true"></span>
+
+				<a
+					href="https://github.com/elskow"
+					target="_blank"
+					rel="noopener noreferrer"
+					class="hud-link group inline-flex items-center gap-0.5 text-[#F4F0EA]/75 hover:text-[#F4F0EA] transition-colors"
+				>
+					<span>GitHub</span>
+					<Icon name="arrow-up-right" class="w-3 h-3 opacity-60 group-hover:opacity-100 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all" />
+				</a>
+
+				<a
+					href="https://linkedin.com/in/helmyl"
+					target="_blank"
+					rel="noopener noreferrer"
+					class="hud-link group inline-flex items-center gap-0.5 text-[#F4F0EA]/75 hover:text-[#F4F0EA] transition-colors"
+				>
+					<span>LinkedIn</span>
+					<Icon name="arrow-up-right" class="w-3 h-3 opacity-60 group-hover:opacity-100 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all" />
+				</a>
+
+				<a
+					href="mailto:helmyl.work@gmail.com"
+					class="hud-link text-[#F4F0EA]/75 hover:text-[#F4F0EA] transition-colors"
+				>
+					Email
+				</a>
+			</nav>
 		</div>
 	</main>
-	<SiteFooter />
+
+	<PortfolioDrawer jobs={experience} />
 </Base>
 
 <style>
-	.link-draw {
-		background-image: linear-gradient(currentColor, currentColor);
-		background-size: 0% 1px;
-		background-repeat: no-repeat;
-		background-position: 0 100%;
-		transition: background-size 0.3s ease-out;
-	}
-	.group:hover .link-draw,
-	.link-draw:hover {
-		background-size: 100% 1px;
+	.hud-link {
+		text-shadow: 0 1px 12px rgba(0, 0, 0, 0.55);
 	}
 </style>
+
+<script>
+	// 1. Live Surabaya clock (WIB / Asia/Jakarta)
+	const timeEl = document.querySelector<HTMLElement>('[data-local-time]');
+	const elevDegEl = document.querySelector<HTMLElement>('[data-elev-deg]');
+	const elevPipEl = document.querySelector<HTMLElement>('[data-elev-pip]');
+	const presenceDot = document.querySelector<HTMLElement>('[data-presence-dot]');
+
+	const updateClock = () => {
+		if (!timeEl) return;
+		const formatted = new Intl.DateTimeFormat('en-GB', {
+			timeZone: 'Asia/Jakarta',
+			hour: '2-digit',
+			minute: '2-digit',
+			hour12: false
+		}).format(new Date());
+		timeEl.textContent = `${formatted} WIB`;
+	};
+	updateClock();
+	setInterval(updateClock, 15_000);
+
+	// 2. Drawer triggers + quiet keyboard shortcuts (P / E / A / M)
+	const openTab = (tab: string) => {
+		window.dispatchEvent(new CustomEvent('obs-open-drawer', { detail: { tab } }));
+	};
+
+	document.querySelectorAll<HTMLButtonElement>('[data-open-tab]').forEach((btn) => {
+		btn.addEventListener('click', () => openTab(btn.dataset.openTab ?? 'projects'));
+	});
+
+	window.addEventListener('keydown', (e) => {
+		if (e.metaKey || e.ctrlKey || e.altKey) return;
+		const tag = (e.target as HTMLElement | null)?.tagName;
+		if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+		const key = e.key.toLowerCase();
+		if (key === 'p') openTab('projects');
+		else if (key === 'e') openTab('experience');
+		else if (key === 'a') openTab('about');
+		else if (key === 'm') soundBtn?.click();
+	});
+
+	// 3. Reactive Room Tone, Night Air, Dark-Adapt Swell & Meteor Chime
+	const soundBtn = document.querySelector<HTMLButtonElement>('[data-btn-sound]');
+	let audioCtx: AudioContext | null = null;
+	let masterGain: GainNode | null = null;
+	let airFilter: BiquadFilterNode | null = null;
+	let holdGain: GainNode | null = null;
+	let soundOn = false;
+
+	const ensureAudio = () => {
+		if (audioCtx) return;
+		const Ctx =
+			window.AudioContext ||
+			(window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+		if (!Ctx) return;
+
+		audioCtx = new Ctx();
+		masterGain = audioCtx.createGain();
+		masterGain.gain.value = 0;
+
+		// Soft brown noise for natural night air
+		const bufferSize = audioCtx.sampleRate * 4;
+		const noiseBuffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+		const output = noiseBuffer.getChannelData(0);
+		let lastOut = 0;
+		for (let i = 0; i < bufferSize; i++) {
+			const white = Math.random() * 2 - 1;
+			output[i] = (lastOut + 0.02 * white) / 1.02;
+			lastOut = output[i];
+			output[i] *= 2.4;
+		}
+
+		const air = audioCtx.createBufferSource();
+		air.buffer = noiseBuffer;
+		air.loop = true;
+
+		airFilter = audioCtx.createBiquadFilter();
+		airFilter.type = 'lowpass';
+		airFilter.frequency.value = 230;
+
+		const airGain = audioCtx.createGain();
+		airGain.gain.value = 0.34;
+
+		// Faint warm room resonance
+		const hum = audioCtx.createOscillator();
+		hum.type = 'sine';
+		hum.frequency.value = 58;
+		const humGain = audioCtx.createGain();
+		humGain.gain.value = 0.07;
+
+		// Gentle harmonic overtone that swells in during press-and-hold dark adaptation
+		const holdOsc = audioCtx.createOscillator();
+		holdOsc.type = 'sine';
+		holdOsc.frequency.value = 116;
+		holdGain = audioCtx.createGain();
+		holdGain.gain.value = 0;
+
+		air.connect(airFilter);
+		airFilter.connect(airGain);
+		airGain.connect(masterGain);
+
+		hum.connect(humGain);
+		humGain.connect(masterGain);
+
+		holdOsc.connect(holdGain);
+		holdGain.connect(masterGain);
+
+		masterGain.connect(audioCtx.destination);
+		air.start();
+		hum.start();
+		holdOsc.start();
+	};
+
+	const playMeteorChime = () => {
+		if (!soundOn || !audioCtx) return;
+		const t = audioCtx.currentTime;
+		const osc = audioCtx.createOscillator();
+		const g = audioCtx.createGain();
+		osc.type = 'sine';
+		osc.frequency.setValueAtTime(880, t);
+		osc.frequency.exponentialRampToValueAtTime(520, t + 0.55);
+		g.gain.setValueAtTime(0.0001, t);
+		g.gain.linearRampToValueAtTime(0.028, t + 0.03);
+		g.gain.exponentialRampToValueAtTime(0.0001, t + 0.65);
+		osc.connect(g);
+		g.connect(audioCtx.destination);
+		osc.start(t);
+		osc.stop(t + 0.7);
+	};
+
+	soundBtn?.addEventListener('click', () => {
+		ensureAudio();
+		if (!audioCtx || !masterGain) return;
+		if (audioCtx.state === 'suspended') audioCtx.resume();
+		soundOn = !soundOn;
+		const now = audioCtx.currentTime;
+		masterGain.gain.cancelScheduledValues(now);
+		masterGain.gain.linearRampToValueAtTime(soundOn ? 0.12 : 0, now + 0.9);
+		soundBtn.textContent = soundOn ? 'Sound On' : 'Sound Off';
+		soundBtn.setAttribute('aria-pressed', soundOn ? 'true' : 'false');
+	});
+
+	// Sync HUD elevation & reactive audio with ObservatoryGlass events
+	window.addEventListener('obs-scroll', (e) => {
+		const val = Number((e as CustomEvent<{ value?: number }>).detail?.value ?? 0);
+		const deg = Math.round(12 + val * 42);
+		if (elevDegEl) elevDegEl.textContent = `+${deg}°`;
+		if (elevPipEl) elevPipEl.style.bottom = `${(val * 100).toFixed(1)}%`;
+		if (soundOn && audioCtx && airFilter) {
+			airFilter.frequency.setTargetAtTime(230 + val * 190, audioCtx.currentTime, 0.12);
+		}
+	});
+
+	window.addEventListener('obs-hold', (e) => {
+		const active = Boolean((e as CustomEvent<{ active?: boolean }>).detail?.active);
+		if (presenceDot) {
+			presenceDot.style.transform = active ? 'scale(1.45)' : 'scale(1)';
+		}
+		if (soundOn && audioCtx && holdGain) {
+			holdGain.gain.setTargetAtTime(active ? 0.06 : 0, audioCtx.currentTime, 0.35);
+		}
+	});
+
+	window.addEventListener('obs-meteor', playMeteorChime);
+</script>
