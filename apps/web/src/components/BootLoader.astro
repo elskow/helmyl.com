@@ -11,7 +11,6 @@
 	</div>
 	<div class="boot-light">
 		<div class="boot-window"></div>
-		<div class="boot-reflection"><i></i><i></i><i></i></div>
 	</div>
 	<div class="boot-bar boot-bar-top"></div>
 	<div class="boot-bar boot-bar-bottom"></div>
@@ -56,7 +55,7 @@
 		};
 
 		// Where the cabin window is on screen; the scene reports it when it is ready.
-		let target = { x: 0.66, y: 0.66 };
+		let target = { x: 0.66, y: 0.66, w: 0.018, h: 0.036 };
 
 		let opening = false;
 		const open = () => {
@@ -68,12 +67,14 @@
 			const bars = el.querySelectorAll('.boot-bar');
 			const x = target.x * innerWidth;
 			const y = target.y * innerHeight;
-			const from = light.getBoundingClientRect();
-			const dx = x - (from.left + from.width / 2);
-			const dy = y - from.top - 14;
+			// From the middle of the screen to the real window, taking its size and shape.
+			const dx = x - innerWidth / 2;
+			const dy = y - innerHeight / 2;
+			const sx = (target.w * innerWidth) / light.offsetWidth;
+			const sy = (target.h * innerHeight) / light.offsetHeight;
 			const reach = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
-			const glide = still || returning ? 0 : 1.1;
-			const spread = still ? 0.3 : returning ? 0.9 : 1.6;
+			const glide = still ? 0 : returning ? 0.8 : 1.3;
+			const spread = still ? 0.3 : returning ? 1.1 : 2;
 
 			// Progress advances by drawn frames, so a stall pauses the reveal instead of skipping it.
 			let elapsed = 0;
@@ -81,16 +82,19 @@
 			const frame = (now) => {
 				elapsed += Math.min(now - (last ?? now), 34) / 1000;
 				last = now;
-				// 1. The light glides to the cabin and shrinks to the size of its window.
+				// 1. The window travels to the cabin and settles exactly over the real one.
 				const g = glide ? ease(elapsed / glide) : 1;
-				light.style.transform = `translate(${dx * g}px, ${dy * g}px) scale(${1 - 0.55 * g})`;
-				// 2. The valley opens outwards from it while the letterbox slides away.
-				const s = ease((elapsed - glide) / spread);
+				light.style.transform = `translate(${dx * g}px, ${dy * g}px) scale(${1 + (sx - 1) * g}, ${1 + (sy - 1) * g})`;
+				// 2. The cabin, then the valley, appear around it.
+				const t = Math.min(1, Math.max(0, (elapsed - glide) / spread));
+				const s = t * t;
 				const radius = s * (reach + 260);
-				const mask = `radial-gradient(circle at ${x}px ${y}px, transparent ${Math.max(0, radius - 260)}px, #000 ${radius}px)`;
-				if (still) shade.style.opacity = 1 - s;
-				else if (s > 0) shade.style.maskImage = shade.style.webkitMaskImage = mask;
-				light.style.opacity = 1 - ease((elapsed - glide) / (spread * 0.55));
+				const soft = Math.min(260, radius * 0.8);
+				const mask = `radial-gradient(circle at ${x}px ${y}px, transparent ${radius - soft}px, #000 ${radius}px)`;
+				if (still) shade.style.opacity = 1 - t;
+				else if (radius > 0) shade.style.maskImage = shade.style.webkitMaskImage = mask;
+				// 3. Once its surroundings are visible, it hands over to the real window underneath.
+				light.style.opacity = 1 - ease((t - 0.35) / 0.35);
 				const slide = ease((elapsed - glide - spread * 0.45) / spread) * 100;
 				bars[0].style.transform = `translateY(${-slide}%)`;
 				bars[1].style.transform = `translateY(${slide}%)`;
@@ -106,7 +110,7 @@
 			'obs-ready',
 			(e) => {
 				clearTimeout(giveUp);
-				if (e.detail) target = e.detail;
+				if (e.detail) target = { ...target, ...e.detail };
 				// Wait for a few quick frames (2.5 s at most), then offer the way in.
 				const begun = performance.now();
 				let last = begun;
@@ -171,52 +175,23 @@
 	.boot-light {
 		position: absolute;
 		top: calc(50% - 14px);
-		left: calc(50% - 20px);
-		width: 40px;
-		transform-origin: 50% 14px;
-	}
-	/* Four lit panes */
-	.boot-window {
+		left: calc(50% - 14px);
 		width: 28px;
 		height: 28px;
-		margin: 0 auto;
+	}
+	/* Four lit panes, like the cabin's */
+	.boot-window {
+		width: 100%;
+		height: 100%;
 		background:
-			linear-gradient(#3a1d08, #3a1d08) center / 2px 100% no-repeat,
-			linear-gradient(#3a1d08, #3a1d08) center / 100% 2px no-repeat,
-			linear-gradient(#ffdc9a, #ffa63d);
-		border-radius: 2px;
+			linear-gradient(#c08238, #c08238) center / 7% 100% no-repeat,
+			linear-gradient(#c08238, #c08238) center / 100% 6% no-repeat,
+			linear-gradient(#fff3b6, #ffe08c);
 		box-shadow:
-			0 0 14px 3px rgba(255, 166, 61, 0.55),
-			0 0 60px 18px rgba(255, 140, 40, 0.16);
-		animation: boot-kindle 2s 0.6s both, boot-flicker 2.4s 2.6s ease-in-out infinite;
+			0 0 14px 3px rgba(255, 166, 61, 0.5),
+			0 0 60px 18px rgba(255, 140, 40, 0.14);
+		animation: boot-kindle 2s 0.2s both;
 	}
-	.boot-reflection {
-		margin-top: 14px;
-		animation: boot-kindle 2s 1s both;
-	}
-	.boot-reflection i {
-		display: block;
-		height: 2px;
-		margin: 0 auto 6px;
-		border-radius: 2px;
-		background: #ffa63d;
-		animation: boot-ripple 2.6s ease-in-out infinite;
-	}
-	.boot-reflection i:nth-child(1) {
-		width: 30px;
-		opacity: 0.5;
-	}
-	.boot-reflection i:nth-child(2) {
-		width: 22px;
-		opacity: 0.3;
-		animation-delay: -0.8s;
-	}
-	.boot-reflection i:nth-child(3) {
-		width: 36px;
-		opacity: 0.16;
-		animation-delay: -1.7s;
-	}
-
 	.booting #main-content,
 	.booting .sound-controls {
 		opacity: 0;
@@ -249,22 +224,6 @@
 		}
 		100% {
 			opacity: 1;
-		}
-	}
-	@keyframes boot-flicker {
-		35% {
-			opacity: 0.86;
-		}
-		55% {
-			opacity: 1;
-		}
-		70% {
-			opacity: 0.9;
-		}
-	}
-	@keyframes boot-ripple {
-		50% {
-			transform: translateX(3px) scaleX(0.6);
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {

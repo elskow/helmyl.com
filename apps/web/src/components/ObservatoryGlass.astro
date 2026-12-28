@@ -440,6 +440,8 @@
 				canvas,
 				alpha: false,
 				antialias: false,
+				// Only flat full-screen passes reach the canvas, so it needs no depth buffer.
+				depth: false,
 				logarithmicDepthBuffer: true,
 				powerPreference: 'high-performance'
 			});
@@ -450,6 +452,8 @@
 		}
 
 		const dpr = Math.min(window.devicePixelRatio || 1, window.matchMedia('(pointer: coarse)').matches ? 1.25 : 1.6);
+		// Asking the GPU whether each shader compiled makes the page wait, so only do it in development.
+		renderer.debug.checkShaderErrors = import.meta.env.DEV;
 		renderer.setPixelRatio(dpr);
 		renderer.setClearColor(0x020306, 1);
 		renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -1844,13 +1848,17 @@
 
 		const sunYaw = Math.atan2(-galacticCoreDir.x, -galacticCoreDir.z);
 		const lowPower = window.matchMedia('(pointer: coarse)').matches;
-		const TREE_TARGET = lowPower ? 9000 : 26000;
+		// Phones never turn far enough to see the outer slopes, so their forest is only planted
+		// between -42 and +58 degrees: same density in view, far fewer trees to build and store.
+		const forestAngle = () =>
+			THREE.MathUtils.degToRad(lowPower ? 8 + (tRand() - 0.5) * 100 : (tRand() - 0.5) * 170);
+		const TREE_TARGET = lowPower ? 5500 : 26000;
 
 		let placed = 0;
 		const cabinAz = Math.atan2(cabinSite.x, -cabinSite.z);
 		for (let tries = 0; tries < TREE_TARGET * 8 && placed < TREE_TARGET; tries++) {
 			const dist = 0.28 + Math.pow(tRand(), 1.7) * 15;
-			const angle = (tRand() - 0.5) * THREE.MathUtils.degToRad(170);
+			const angle = forestAngle();
 			const x = Math.sin(angle) * dist;
 			const z = -Math.cos(angle) * dist;
 			const wx = worldX + x;
@@ -2027,10 +2035,10 @@
 		};
 
 		const distant: Inst[] = [];
-		const DISTANT_TARGET = lowPower ? 34000 : 90000;
+		const DISTANT_TARGET = lowPower ? 20000 : 90000;
 		for (let tries = 0; tries < DISTANT_TARGET * 6 && distant.length < DISTANT_TARGET; tries++) {
 			const dist = 1.3 + Math.pow(tRand(), 1.15) * 11;
-			const angle = (tRand() - 0.5) * THREE.MathUtils.degToRad(170);
+			const angle = forestAngle();
 			const x = Math.sin(angle) * dist;
 			const z = -Math.cos(angle) * dist;
 			const wx = worldX + x;
@@ -2053,10 +2061,10 @@
 
 		/* Far forest: the valleys and slopes behind the near hills, beyond where the layer above ends. */
 		const farForest: Inst[] = [];
-		const FAR_TARGET = lowPower ? 18000 : 55000;
+		const FAR_TARGET = lowPower ? 11000 : 55000;
 		for (let tries = 0; tries < FAR_TARGET * 6 && farForest.length < FAR_TARGET; tries++) {
 			const dist = 11.5 + Math.pow(tRand(), 0.8) * 85;
-			const angle = (tRand() - 0.5) * THREE.MathUtils.degToRad(170);
+			const angle = forestAngle();
 			const x = Math.sin(angle) * dist;
 			const z = -Math.cos(angle) * dist;
 			const wx = worldX + x;
@@ -2178,7 +2186,10 @@
 			solidPart(place(g, x, y, z, rx, ry, rz), mat, rgb, ao, new THREE.BufferAttribute(t, 3));
 		};
 		const log = (r: number, len: number, rgb: number[], x: number, y: number, z: number, axis: 'x' | 'y' | 'z', ao = 1) => {
-			const g = new THREE.CylinderGeometry(r, r, len, 28, Math.max(4, Math.round(len / 0.0022)));
+			// A log is only a few pixels thick on a phone, so it gets far fewer facets there.
+			const g = lowPower
+				? new THREE.CylinderGeometry(r, r, len, 10, Math.max(3, Math.round(len / 0.008)))
+				: new THREE.CylinderGeometry(r, r, len, 28, Math.max(4, Math.round(len / 0.0022)));
 			const p = g.attributes.position;
 			const t = new Float32Array(p.count * 3);
 			const seed = tRand() * 40;
@@ -2699,6 +2710,9 @@
 				#include <logdepthbuf_pars_fragment>
 
 				uniform sampler2D tRefl;
+				#ifdef LITE_WATER
+					uniform sampler2D tWaterData; // r: depth of the lake, g: mist pattern
+				#endif
 				uniform sampler2D tFlow;
 				uniform sampler2D tRipple;
 				uniform vec3 uFish[3];
@@ -2760,8 +2774,19 @@
 				}
 
 				void main() {
-					float groundH = sampleHeight(uOriginHi, uOriginLo, uRefDelta, vRelXZ);
-					float depth = max(uWaterLevel - groundH, 0.0);
+					#ifdef LITE_WATER
+						vec2 data = texture2D(tWaterData, gl_FragCoord.xy / max(uSceneRes, vec2(1.0))).rg;
+						float depth = data.r;
+					#else
+						float groundH = sampleHeight(uOriginHi, uOriginLo, uRefDelta, vRelXZ);
+						float depth = max(uWaterLevel - groundH, 0.0);
+					#endif
+					#ifdef BAKE_WATER
+						float bakedMist = 0.68 + 0.32 * tNoiseDS(uOriginHi, uOriginLo, vRelXZ, 0.055, vec2(1.9, 5.4));
+						gl_FragColor = vec4(depth, bakedMist, 0.0, 1.0);
+						#include <logdepthbuf_fragment>
+						return;
+					#endif
 
 					vec3 V = normalize(-vViewPos);
 					vec3 planetUp = normalize(vec3(0.0, 1.0, 0.0) - vec3(vRelXZ.x, 0.0, vRelXZ.y) / uPlanetRadius);
@@ -2770,7 +2795,13 @@
 					float shoreCalm = smoothstep(0.0, 0.035, depth);
 					vec4 flow = texture2D(tFlow, (vRelXZ - vec2(-4.0, -8.0)) / vec2(8.0, 9.0));
 					vec2 vel = flow.rg * 2.0 - 1.0;
-					vec2 ripple = flowRipples(vRelXZ, vel, uTime);
+					#ifdef LITE_WATER
+						// One drifting layer of ripples in place of four samples.
+						vec2 ripple = (texture2D(tRipple, (vRelXZ - vel * fract(uTime * 0.02)) * 9.0).rg * 2.0 - 1.0) * 0.8;
+						ripple += (texture2D(tRipple, vRelXZ * 19.0 + vec2(uTime * 0.05, -uTime * 0.03)).rg * 2.0 - 1.0) * 0.45;
+					#else
+						vec2 ripple = flowRipples(vRelXZ, vel, uTime);
+					#endif
 					// Gusts leave some patches glassy and others broken up.
 					float gust = texture2D(tRipple, vRelXZ * 0.55 + uTime * 0.006).r;
 					float rough = mix(0.35, 1.0, smoothstep(0.38, 0.62, gust)) * (0.45 + 0.55 * length(vel));
@@ -2783,12 +2814,16 @@
 					vec2 distort = vec2(slope.x * 0.52, slope.y * 0.90) * (0.42 + 0.58 * waveFade);
 					vec2 reflUv = clamp(vec2(screenUv.x, 1.0 - screenUv.y) + distort, vec2(0.003), vec2(0.997));
 
+					#ifdef LITE_WATER
+						vec3 planarRefl = texture2D(tRefl, reflUv).rgb;
+					#else
 					float blurY = (0.0022 + 0.0036 * waveFade) * shoreCalm;
 					vec3 planarRefl = (
 						texture2D(tRefl, reflUv).rgb * 0.50 +
 						texture2D(tRefl, clamp(reflUv + vec2(0.0, blurY), vec2(0.003), vec2(0.997))).rgb * 0.25 +
 						texture2D(tRefl, clamp(reflUv - vec2(0.0, blurY), vec2(0.003), vec2(0.997))).rgb * 0.25
 					);
+					#endif
 					planarRefl = planarRefl / (1.0 + planarRefl * 0.32);
 
 					float ndv = max(dot(N, V), 0.001);
@@ -2816,7 +2851,11 @@
 					col += vec3(0.016, 0.028, 0.045) * shoreEdge * 0.36;
 
 					vec3 horizonGlow = vec3(0.012, 0.024, 0.048);
-					float mistNoise = 0.68 + 0.32 * tNoiseDS(uOriginHi, uOriginLo, vRelXZ + vec2(uTime * 0.06, 0.0), 0.055, vec2(1.9, 5.4));
+					#ifdef LITE_WATER
+						float mistNoise = data.g;
+					#else
+						float mistNoise = 0.68 + 0.32 * tNoiseDS(uOriginHi, uOriginLo, vRelXZ + vec2(uTime * 0.06, 0.0), 0.055, vec2(1.9, 5.4));
+					#endif
 					float valleyFog = 1.0 - exp(-vDist * 0.024 * mistNoise);
 					float aerialHaze = 1.0 - exp(-vDist * 0.010);
 
@@ -2829,6 +2868,28 @@
 				}
 			`
 		});
+
+		// Phone versions of the water: one bakes what never changes, one reads it back.
+		const waterData = new THREE.WebGLRenderTarget(1, 1, {
+			minFilter: THREE.LinearFilter,
+			magFilter: THREE.LinearFilter,
+			type: rtType,
+			depthBuffer: true,
+			stencilBuffer: false
+		});
+		const waterVariant = (define: string, extra: Record<string, THREE.IUniform>, transparent: boolean) =>
+			new THREE.ShaderMaterial({
+				transparent,
+				defines: { [define]: 1 },
+				uniforms: { ...waterUniforms, ...extra },
+				vertexShader: waterMat.vertexShader,
+				fragmentShader: waterMat.fragmentShader
+			});
+		const waterLite = waterVariant('LITE_WATER', { tWaterData: { value: waterData.texture } }, true);
+		const waterBakeScene = new THREE.Scene();
+		const waterBakeMesh = new THREE.Mesh(waterGeo, waterVariant('BAKE_WATER', {}, false));
+		waterBakeMesh.frustumCulled = false;
+		waterBakeScene.add(waterBakeMesh);
 
 		const waterMesh = new THREE.Mesh(waterGeo, waterMat);
 		waterMesh.frustumCulled = false;
@@ -3367,7 +3428,11 @@
 			},
 			vertexShader: passVert,
 			fragmentShader: /* glsl */ `
-				precision highp float;
+				#ifdef LITE
+					precision mediump float;
+				#else
+					precision highp float;
+				#endif
 				varying vec2 vUv;
 				uniform sampler2D tScene;
 				uniform sampler2D tBloom;
@@ -3385,11 +3450,11 @@
 					farBlur *= 1.0 - 0.96 * smoothstep(30.0, 200.0, dist);
 					return max(farBlur, nearBlur);
 				}
-				uniform float uTime;
+				uniform highp float uTime;
 				uniform float uScroll;
 				uniform float uExposure;
 
-				float hash(vec2 p) {
+				highp float hash(highp vec2 p) {
 					return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
 				}
 
@@ -3448,6 +3513,14 @@
 					float r2 = dot(centered, centered);
 					vec2 uv = clamp(0.5 + centered * (1.0 + r2 * 0.024), 0.001, 0.999);
 
+					#ifdef LITE
+						// Phones: no edge condensation, lens fringe, sharpening or depth of field.
+						vec4 fog = texture2D(tFog, uv);
+						vec3 col = texture2D(tScene, uv).rgb * fog.a + fog.rgb;
+						vec3 bloom = texture2D(tBloom, uv).rgb;
+						col += bloom * 0.38 + texture2D(tGloom, uv).rgb * 0.44
+							+ max(bloom - vec3(0.32), vec3(0.0)) * vec3(1.05, 0.22, 0.10) * 0.34;
+					#else
 					float wipe = texture2D(tWipe, uv).r * (1.0 - uScroll * 0.45);
 
 					vec2 wPx = vec2(2.2 / 512.0, 2.2 / 288.0);
@@ -3506,7 +3579,7 @@
 
 					vec3 clearCol = sharp + bloom * 0.38 + gloom * 0.44 + halation;
 					vec3 col = mix(clearCol, frostedCol, smoothstep(0.06, 0.85, wipe));
-
+					#endif
 
 					float vig = pow(clamp(1.0 - r2 * 0.68, 0.0, 1.0), 1.45);
 					col *= mix(0.48, 1.0, vig);
@@ -3526,12 +3599,46 @@
 				}
 			`
 		});
-		compScene.add(new THREE.Mesh(quadGeo, compMat));
+		const compQuad = new THREE.Mesh(quadGeo, compMat);
+		compScene.add(compQuad);
+		// Same uniforms, a fraction of the texture reads.
+		const compLite = new THREE.ShaderMaterial({
+			depthWrite: false,
+			depthTest: false,
+			defines: { LITE: 1 },
+			uniforms: compMat.uniforms,
+			vertexShader: compMat.vertexShader,
+			fragmentShader: compMat.fragmentShader
+		});
 
 		/* --------------------------------------------------------------
 		   15. Resize, Interactions & Dual-Pass Render Loop
 		   -------------------------------------------------------------- */
 		let renderScale = 1;
+
+		// Frozen scene, for phones: whatever stands still (sky, mountains, forest, cabin, rocks and
+		// the water's reflection) is drawn once and reused. Only water, smoke, stars and fireflies
+		// are redrawn each frame. ?quality=low or ?quality=high forces it on or off.
+		const quality = new URLSearchParams(location.search).get('quality');
+		let frozen = quality ? quality === 'low' : window.matchMedia('(pointer: coarse)').matches;
+		let cachedKey = '';
+		let bakes = 0;
+		const cacheTarget = new THREE.WebGLRenderTarget(1, 1, {
+			minFilter: THREE.NearestFilter,
+			magFilter: THREE.NearestFilter,
+			type: rtType,
+			depthBuffer: true,
+			stencilBuffer: false
+		});
+		cacheTarget.depthTexture = new THREE.DepthTexture(1, 1, THREE.FloatType);
+		// Copies the cached colour and depth back, so live objects still hide behind still ones.
+		const blitScene = new THREE.Scene();
+		blitScene.add(new THREE.Mesh(quadGeo, new THREE.ShaderMaterial({
+			uniforms: { tColor: { value: cacheTarget.texture }, tDepth: { value: cacheTarget.depthTexture } },
+			depthFunc: THREE.AlwaysDepth,
+			vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+			fragmentShader: 'uniform sampler2D tColor; uniform sampler2D tDepth; varying vec2 vUv; void main() { gl_FragColor = texture2D(tColor, vUv); gl_FragDepth = texture2D(tDepth, vUv).r; }'
+		})));
 		let gpuBegin = (_n: string) => {};
 		let gpuEnd = () => {};
 		let perfRefl = 0;
@@ -3560,6 +3667,9 @@
 			const gh = Math.max(1, Math.round(rh * 0.125));
 
 			sceneTarget.setSize(rw, rh);
+			cacheTarget.setSize(rw, rh);
+			waterData.setSize(rw, rh);
+			cachedKey = '';
 			fogTarget.setSize(Math.ceil(rw * 0.5), Math.ceil(rh * 0.5));
 			dofTarget.setSize(Math.ceil(rw * 0.5), Math.ceil(rh * 0.5));
 			reflTarget.setSize(refW, refH);
@@ -3802,6 +3912,10 @@
 			move = 0;
 			visiting = next;
 			targetScroll = 0;
+			if (frozen && !reduced) {
+				move = 1;
+				canvas.animate([{ opacity: 0.05 }, { opacity: 1 }], { duration: 800, easing: 'ease-in' });
+			}
 			// With reduced motion there is no loop, so jump there and draw once.
 			if (reduced) {
 				move = 1;
@@ -3824,7 +3938,7 @@
 				window.dispatchEvent(new CustomEvent('obs-hold', { detail: { active: true } }));
 			}
 
-			if (!reduced && !placeOpen() && elapsed > nextAmbientMeteor && meteorAge > 2.5) {
+			if (!reduced && !frozen && !placeOpen() && elapsed > nextAmbientMeteor && meteorAge > 2.5) {
 				spawnMeteor(undefined, undefined, true);
 				nextAmbientMeteor = elapsed + 18 + Math.random() * 14;
 			}
@@ -3845,7 +3959,7 @@
 				window.dispatchEvent(new CustomEvent('obs-scroll', { detail: { value: scroll } }));
 			}
 
-			if (!reduced && now - lastMistStep >= 120) {
+			if (!reduced && !frozen && now - lastMistStep >= 120) {
 				paintEdgeMist(((now - lastMistStep) / 1000) * 0.006);
 				wipeDirty = true;
 				lastMistStep = now;
@@ -3892,7 +4006,7 @@
 			skyUniforms.uSkyZoom.value = Math.tan(THREE.MathUtils.degToRad(23)) / tanHalf;
 			dofUniforms.uFocus.value = compMat.uniforms.uFocus.value = shot.focus;
 
-			const sway = reduced ? 0 : shot.sway;
+			const sway = reduced || frozen ? 0 : shot.sway;
 			const yaw = shot.yaw - (mx - 0.5) * 0.12 * sway;
 			const pitch = shot.pitch + THREE.MathUtils.degToRad(scroll * 38.0) + (my - 0.5) * 0.10 * sway;
 
@@ -3906,7 +4020,7 @@
 			camForward.set(-me[8], -me[9], -me[10]).normalize();
 
 			if (!reduced) {
-				stepParticles(dt, elapsed);
+				if (!frozen) stepParticles(dt, elapsed);
 				for (const fish of waterUniforms.uFish.value) {
 					fish.z += dt;
 					// Wait a random while, then surface somewhere in front of the camera.
@@ -3918,8 +4032,12 @@
 				}
 			}
 
+			// A frozen scene only needs redrawing when the view itself changes.
+			const key = `${yaw.toFixed(5)} ${pitch.toFixed(5)} ${shot.fov.toFixed(3)}`;
+			const bake = !frozen || key !== cachedKey;
+
 			// 1. Planar Reflection Pass
-			if (scroll < 0.72) {
+			if (bake && scroll < 0.72) {
 				const waterY = WATER_LEVEL_KM - camAlt;
 				reflCamera.position.set(0, 2 * waterY, 0);
 				reflCamera.rotation.set(-pitch, yaw, 0, 'YXZ');
@@ -3940,45 +4058,75 @@
 
 			// 2. Main Linear HDR Scene Pass
 			syncSkyToCamera(camera);
-			renderer.setRenderTarget(sceneTarget);
+			waterMesh.material = frozen ? waterLite : waterMat;
 			const tm0 = renderer.info.render.triangles;
 			gpuBegin('main');
-			renderer.render(scene, camera);
+			if (frozen) {
+				// Live objects are the ones drawn after the sky (water, smoke, fireflies, stars).
+				const live = scene.children.filter((o) => o.renderOrder > 2.95 && o.visible);
+				const still = scene.children.filter((o) => o.renderOrder <= 2.95 && o.visible);
+				if (bake) {
+					live.forEach((o) => (o.visible = false));
+					renderer.setRenderTarget(cacheTarget);
+					renderer.render(scene, camera);
+					live.forEach((o) => (o.visible = true));
+					renderer.setRenderTarget(waterData);
+					renderer.render(waterBakeScene, camera);
+					cachedKey = key;
+					bakes++;
+				}
+				still.forEach((o) => (o.visible = false));
+				renderer.setRenderTarget(sceneTarget);
+				renderer.autoClear = false;
+				// Clearing first tells phone GPUs not to reload the old pixels from memory.
+				renderer.clear();
+				renderer.render(blitScene, quadCam);
+				renderer.render(scene, camera);
+				renderer.autoClear = true;
+				still.forEach((o) => (o.visible = true));
+			} else {
+				renderer.setRenderTarget(sceneTarget);
+				renderer.render(scene, camera);
+			}
 			gpuEnd();
 			perfMain = renderer.info.render.triangles - tm0;
 
-			// Mist pass (reads the depth written by the main pass)
-			fogMat.uniforms.uTime.value = simTime;
-			renderer.setRenderTarget(fogTarget);
-			gpuBegin('fog');
-			renderer.render(fogScene, quadCam);
+			// Mist and glow barely change while the view holds still, so they are reused too.
+			if (bake) {
+				// Mist pass (reads the depth written by the main pass)
+				fogMat.uniforms.uTime.value = simTime;
+				renderer.setRenderTarget(fogTarget);
+				gpuBegin('fog');
+				renderer.render(fogScene, quadCam);
 
-			if (useDof) {
-				renderer.setRenderTarget(dofTarget);
-				renderer.render(dofScene, quadCam);
+				if (useDof) {
+					renderer.setRenderTarget(dofTarget);
+					renderer.render(dofScene, quadCam);
+				}
+
+				gpuEnd();
+
+				// 3. Soft-Knee HDR Extract -> Tight Bloom (1/4) + Wide Gloom (1/8)
+				gpuBegin('bloom');
+				renderer.setRenderTarget(bloomA);
+				renderer.render(extractScene, quadCam);
+
+				renderer.setRenderTarget(bloomB);
+				renderer.render(blurH.scene, quadCam);
+				renderer.setRenderTarget(bloomA);
+				renderer.render(blurV.scene, quadCam);
+
+				renderer.setRenderTarget(gloomB);
+				renderer.render(gloomH.scene, quadCam);
+				renderer.setRenderTarget(gloomA);
+				renderer.render(gloomV.scene, quadCam);
+
+				gpuEnd();
 			}
-
-			gpuEnd();
-
-			// 3. Soft-Knee HDR Extract -> Tight Bloom (1/4) + Wide Gloom (1/8)
-			gpuBegin('bloom');
-			renderer.setRenderTarget(bloomA);
-			renderer.render(extractScene, quadCam);
-
-			renderer.setRenderTarget(bloomB);
-			renderer.render(blurH.scene, quadCam);
-			renderer.setRenderTarget(bloomA);
-			renderer.render(blurV.scene, quadCam);
-
-			renderer.setRenderTarget(gloomB);
-			renderer.render(gloomH.scene, quadCam);
-			renderer.setRenderTarget(gloomA);
-			renderer.render(gloomV.scene, quadCam);
-
-			gpuEnd();
 
 			// 4. Final Optics + Edge Condensation -> ACES -> sRGB -> Film Color Grade
 			renderer.setRenderTarget(null);
+			compQuad.material = frozen ? compLite : compMat;
 			gpuBegin('comp');
 			renderer.render(compScene, quadCam);
 			gpuEnd();
@@ -3992,15 +4140,22 @@
 		const adaptResolution = (now: number) => {
 			const gap = now - prevFrame;
 			prevFrame = now;
-			if (gap <= 0 || gap > 250) return;
+			if (gap <= 0 || gap > 1000) return;
 			frameSum += gap;
 			if (++frameCount < 45) return;
 			const avg = frameSum / frameCount;
 			frameCount = 0;
 			frameSum = 0;
-			fastWindows = avg < 18 ? fastWindows + 1 : 0;
+			const pace = frozen ? 2 : 1;
+			fastWindows = avg < 18 * pace ? fastWindows + 1 : 0;
+			// Still slow at the lowest resolution: freeze the scene.
+			if (!frozen && !quality && avg > 33 && renderScale <= 0.8) {
+				frozen = true;
+				cachedKey = '';
+				return;
+			}
 			let next = renderScale;
-			if (avg > 24) next = Math.max(0.8, renderScale - (avg > 33 ? 0.1 : 0.05));
+			if (avg > 24 * pace) next = Math.max(0.8, renderScale - (avg > 33 * pace ? 0.1 : 0.05));
 			else if (fastWindows >= 6) {
 				next = Math.min(1, renderScale + 0.1);
 				fastWindows = 0;
@@ -4073,7 +4228,7 @@
 			if (now - perfLast < 500) return;
 			const { render: r, memory: m } = renderer.info;
 			perfEl!.textContent =
-				`${Math.round((perfFrames * 1000) / (now - perfLast))} fps  scale ${renderScale.toFixed(2)}\n` +
+				`${Math.round((perfFrames * 1000) / (now - perfLast))} fps  scale ${renderScale.toFixed(2)}  ${frozen ? `frozen, baked ${bakes}x` : 'live'}\n` +
 				`calls ${r.calls}  tris ${r.triangles}\nrefl ${perfRefl}  main ${perfMain}\ngeo ${m.geometries}  tex ${m.textures}\n` +
 				topMeshes + '\n' + (tq ? 'gpu ms ' + Object.entries(gpuMs).map(([k, v]) => `${k} ${v.toFixed(1)}`).join('  ') : 'gpu timer n/a');
 			perfFrames = 0;
@@ -4087,7 +4242,8 @@
 				return;
 			}
 			// Cap at about 60 fps, so 120 Hz screens do not do double the work.
-			if (now - prevFrame < 14) {
+			// A steady 30 fps reads better on a phone than an uneven higher rate.
+			if (now - prevFrame < (frozen ? 30 : 14)) {
 				raf = requestAnimationFrame(tick);
 				return;
 			}
@@ -4122,17 +4278,43 @@
 					if (document.documentElement.classList.contains('booting')) window.addEventListener('boot-done', play, { once: true });
 					else play();
 				}
-				// Tell the loader where the cabin windows are on screen, so the reveal opens from them.
-				const p = cabin.position.clone().add(new THREE.Vector3(0, 0.016, 0)).project(camera);
-				window.dispatchEvent(new CustomEvent('obs-ready', { detail: { x: (p.x + 1) / 2, y: (1 - p.y) / 2 } }));
+				// Tell the loader the exact outline of one cabin window, so its own window can land on it.
+				cabin.updateMatrixWorld();
+				const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sx, sy]) => {
+					const c = cabin.localToWorld(new THREE.Vector3(0.027 + sx * 0.0065, BASE + 0.022 + sy * 0.007, D / 2 + R + 0.0007)).project(camera);
+					// Same slight lens curve as the final pass.
+					const bend = 1 + ((c.x * c.x + c.y * c.y) / 4) * 0.024;
+					return { x: (c.x / bend + 1) / 2, y: (1 - c.y / bend) / 2 };
+				});
+				const xs = corners.map((c) => c.x);
+				const ys = corners.map((c) => c.y);
+				const detail = {
+					x: (Math.min(...xs) + Math.max(...xs)) / 2,
+					y: (Math.min(...ys) + Math.max(...ys)) / 2,
+					w: Math.max(...xs) - Math.min(...xs),
+					h: Math.max(...ys) - Math.min(...ys)
+				};
+				window.dispatchEvent(new CustomEvent('obs-ready', { detail }));
 			});
 
-		// Prepare the shaders off the main thread where the browser can, so the loader keeps
-		// moving. The HDR target must be bound, or different shader variants get compiled.
+		// Prepare every shader this device will use before the first frame, off the main thread
+		// where the browser can, so the loader keeps moving. Which buffer is bound matters:
+		// drawing into an HDR buffer and drawing to the screen need different shader variants.
+		waterMesh.material = frozen ? waterLite : waterMat;
+		compQuad.material = frozen ? compLite : compMat;
+		const offscreen: [THREE.Scene, THREE.Camera][] = [
+			[scene, camera],
+			...[fogScene, extractScene, blurH.scene, blurV.scene, gloomH.scene, gloomV.scene].map(
+				(pass): [THREE.Scene, THREE.Camera] => [pass, quadCam]
+			)
+		];
+		if (useDof) offscreen.push([dofScene, quadCam]);
+		if (frozen) offscreen.push([blitScene, quadCam], [waterBakeScene, camera]);
 		renderer.setRenderTarget(sceneTarget);
-		const compiled = renderer.compileAsync(scene, camera);
+		const compiling: Promise<unknown>[] = offscreen.map(([pass, view]) => renderer.compileAsync(pass, view));
 		renderer.setRenderTarget(null);
-		compiled.catch(() => {}).then(firstFrame);
+		compiling.push(renderer.compileAsync(compScene, quadCam));
+		Promise.all(compiling).catch(() => {}).then(firstFrame);
 
 		document.addEventListener('visibilitychange', () => {
 			document.hidden ? pause() : document.documentElement.classList.contains('booting') || play();
