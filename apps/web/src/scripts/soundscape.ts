@@ -326,8 +326,6 @@ export const createSoundscape = (ctx: BaseAudioContext) => {
 		setMusic: (on: boolean) => glide(musicSwitch.gain, on ? 1 : 0, 1.2),
 		musicInput: musicSwitch,
 		setView: (view: View) => (Object.keys(layers) as Layer[]).forEach((l) => glide(layers[l].gain, MIX[view][l] * TRIM[l], 1.8)),
-		/** Looking up opens the wind. */
-		setGaze: (value: number) => glide(windTone.frequency, 900 + value * 2200, 0.4),
 		/** A breath of air to go with a camera move. */
 		whoosh: () => burst(master, 'bandpass', 520, 0.8, ctx.currentTime, 0.55, 1.5, 0.11),
 		/** Small glass tick for buttons and links. */
@@ -343,7 +341,7 @@ export const createSoundscape = (ctx: BaseAudioContext) => {
 	};
 };
 
-/** Wires the soundscape to the page: the two buttons, places, gaze and hover. */
+/** Wires the soundscape to the page: the two buttons, places and hover. */
 export const initSound = () => {
 	const soundBtn = document.querySelector<HTMLButtonElement>('[data-btn-sound]');
 	const musicBtn = document.querySelector<HTMLButtonElement>('[data-btn-music]');
@@ -465,7 +463,6 @@ export const initSound = () => {
 	};
 	['hashchange', 'popstate', 'obs-focus'].forEach((type) => window.addEventListener(type, moved));
 
-	window.addEventListener('obs-scroll', (e) => on && scape?.setGaze((e as CustomEvent<{ value: number }>).detail.value));
 	window.addEventListener('obs-hold', (e) => on && (e as CustomEvent<{ active: boolean }>).detail.active && scape?.swell());
 
 	const controls = 'main button, main a, .place button, .place a, .about button, .about a';
