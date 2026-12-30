@@ -1,243 +1,345 @@
 ---
 import Base from '@/layouts/Base.astro';
 import ObservatoryGlass from '@/components/ObservatoryGlass.astro';
-import PlacesPanel, { type PlaceJob } from '@/components/PlacesPanel.astro';
+import CabinObjects from '@/components/CabinObjects.astro';
 import Icon from '@/components/Icon.astro';
 import BootLoader from '@/components/BootLoader.astro';
-import AboutPanel from '@/components/AboutPanel.astro';
+import { SCENERIES } from '@/data/sceneries';
+import { profile } from '@/data/profile';
 
-export const experience: PlaceJob[] = [
-	{
-		role: 'Scala Software Engineer',
-		company: 'Ziverge (Zio)',
-		logo: '/images/companies/ziverge.png',
-		start: '2025-12',
-		end: '2026-03',
-		location: 'New York, US · Remote, Freelance',
-		description:
-			'Maintained zio-blocks, a Scala library for type-safe, composable data schemas.',
-		link: 'https://www.ziverge.com/'
-	},
-	{
-		role: 'Application Developer',
-		company: 'Bank Central Asia',
-		logo: '/images/companies/bca.png',
-		start: '2025-03',
-		end: '2026-03',
-		location: 'Central Jakarta, ID · On-site',
-		description:
-			'Built B2B banking applications with Java EE and EJB.',
-		link: 'https://www.bca.co.id/'
-	},
-	{
-		role: 'DevOps Engineer',
-		company: 'Prequel',
-		logo: '/images/companies/prequel.png',
-		start: '2025-06',
-		end: '2025-10',
-		location: 'New York, US · Remote',
-		description:
-			'Wrote CRE rules that catch reliability problems in cloud native services.',
-		link: 'https://www.prequel.co/'
-	},
-	{
-		role: 'Open Source Developer',
-		company: 'GitLab',
-		logo: '/images/companies/gitlab.svg',
-		start: '2025-04',
-		end: '2025-06',
-		location: 'San Francisco, US · Remote',
-		description:
-			'Contributed to GLQL by porting its parser from JavaScript to Rust.',
-		link: 'https://gitlab.com/'
-	},
-	{
-		role: 'Machine Learning Cohort',
-		company: 'Bangkit Academy',
-		logo: '/images/companies/bangkit.png',
-		start: '2024-09',
-		end: '2025-01',
-		location: 'Jakarta, ID · Remote',
-		description:
-			'A Google-backed programme in machine learning, TensorFlow and cloud deployment.',
-		link: 'https://grow.google/intl/id_id/bangkit/'
-	}
-];
-
-const pageTitle = 'Helmy Luqmanulhakim - Software Engineer';
+const pageTitle = 'Helmy Luqmanulhakim — Software Engineer';
 const pageDescription =
-	'Software engineer specializing in web development, data engineering, and building scalable solutions.';
+	'Software engineer building backend systems, parsers, and tooling. Explore the cabin window, porch newspaper, and jetty pinboard.';
 ---
 
 <Base title={pageTitle} description={pageDescription} path="/" ogImage="/og/home.png">
 	<BootLoader />
 	<ObservatoryGlass />
 
-	<main id="main-content" class="pointer-events-none fixed inset-0 z-20 p-6 sm:p-8 flex flex-col justify-between">
-		<!-- Top Row -->
-		<div class="flex items-start justify-between gap-4">
-			<!-- Top-left: Identity -->
-			<div
-				class="space-y-0.5"
-			>
-				<h1 class="hud-link text-[11px] sm:text-xs font-medium uppercase tracking-[0.16em] text-[#F4F0EA]">
-					Helmy Luqmanulhakim
-				</h1>
-				<p class="hud-link text-[11px] text-[#F4F0EA]/60 tracking-[0.02em]">
-					Software design &amp; engineering
-				</p>
-			</div>
-
-			<!-- Top-right: Quiet presence (location and local time) -->
-			<div class="pointer-events-auto hud-link inline-flex items-center gap-2 text-[11px] uppercase tracking-[0.12em] text-[#F4F0EA]/65 tabular-nums">
-				<span
-					data-presence-dot
-					class="w-1.5 h-1.5 rounded-full bg-[#D94336] transition-transform duration-500"
-					aria-hidden="true"
-				></span>
-				<span>Surabaya</span>
-				<span class="text-[#F4F0EA]/30" aria-hidden="true">&middot;</span>
-				<span data-local-time>--:-- WIB</span>
-			</div>
+	<!-- Top HUD: identity on left, quiet contact links on right -->
+	<header id="main-content" class="hud-top pointer-events-none fixed inset-x-0 top-0 z-35 flex items-start justify-between gap-4 px-5 py-5 sm:px-8 sm:py-7">
+		<div class="min-w-0 space-y-0.5">
+			<h1 class="hud-shadow text-[13px] sm:text-[14px] font-medium tracking-[-0.015em] text-[#F3EFE7] whitespace-nowrap">
+				{profile.name}
+			</h1>
+			<p class="hud-shadow text-[12px] text-[#F3EFE7]/58 whitespace-nowrap">
+				{profile.roleLine}
+			</p>
 		</div>
 
-		<!-- Bottom Row -->
-		<div class="flex flex-wrap items-end justify-between gap-4">
-			<!-- Bottom-right: Navigation -->
-			<nav
-				class="pointer-events-auto ml-auto flex flex-wrap items-center gap-x-5 gap-y-2 text-[11px] uppercase tracking-[0.12em]"
-				aria-label="Primary links"
+		<nav class="pointer-events-auto flex items-center justify-end gap-x-3 sm:gap-x-4 text-[12px] sm:text-[13px] shrink-0" aria-label="External links">
+			<a
+				href="https://github.com/elskow"
+				target="_blank"
+				rel="noopener noreferrer"
+				class="hud-shadow group inline-flex items-center gap-0.5 text-[#F3EFE7]/72 hover:text-[#E2A95B] transition-colors"
 			>
-				<button
-					type="button"
-					data-open-tab="projects"
-					class="hud-link text-[#F4F0EA] font-medium hover:text-[#D94336] transition-colors cursor-pointer"
-				>
-					Projects
-				</button>
+				<span>GitHub</span>
+				<Icon name="arrow-up-right" class="w-3 h-3 opacity-60 group-hover:opacity-100 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all" stroke-width={1.75} />
+			</a>
+			<a
+				href="https://linkedin.com/in/helmyl"
+				target="_blank"
+				rel="noopener noreferrer"
+				class="hud-shadow group inline-flex items-center gap-0.5 text-[#F3EFE7]/72 hover:text-[#E2A95B] transition-colors"
+			>
+				<span>LinkedIn</span>
+				<Icon name="arrow-up-right" class="w-3 h-3 opacity-60 group-hover:opacity-100 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all" stroke-width={1.75} />
+			</a>
+			<a
+				href="mailto:helmyl.work@gmail.com"
+				class="hud-shadow text-[#F3EFE7]/72 hover:text-[#E2A95B] transition-colors"
+			>
+				Email
+			</a>
+		</nav>
+	</header>
 
-				<button
-					type="button"
-					data-open-tab="experience"
-					class="hud-link text-[#F4F0EA] font-medium hover:text-[#D94336] transition-colors cursor-pointer"
-				>
-					Experience
-				</button>
+	<!-- Live 3D-projected hotspots on the Cabin Window, Porch Stand, and Jetty Corkboard -->
+	<div class="hotspot-layer fixed inset-0 z-25 pointer-events-none" aria-label="Interactive scene objects">
+		{SCENERIES.map((s) => (
+			<button
+				type="button"
+				class="hotspot"
+				data-hotspot={s.id}
+				data-open-place={s.id}
+				aria-label={s.ariaLabel}
+			>
+				<span class="hotspot-ember" aria-hidden="true"></span>
+				<span class="hotspot-tag">{s.label}</span>
+			</button>
+		))}
+	</div>
 
-				<button
-					type="button"
-					data-open-tab="about"
-					class="hud-link text-[#F4F0EA] font-medium hover:text-[#D94336] transition-colors cursor-pointer"
-				>
-					About
-				</button>
+	<CabinObjects />
 
-				<span class="h-3 w-px bg-white/20 hidden sm:inline-block" aria-hidden="true"></span>
+	<!-- Persistent bottom-center floating dock: one unified navigation across lake and objects -->
+	<nav
+		class="place-dock fixed bottom-4 sm:bottom-5 left-1/2 -translate-x-1/2 z-40 flex items-center gap-6 sm:gap-8"
+		aria-label="Scene navigation"
+	>
+		{SCENERIES.map((s, idx) => (
+			<button
+				type="button"
+				data-open-place={s.id}
+				aria-pressed="false"
+				class="dock-btn"
+				title={`${s.label} (${idx + 1})`}
+			>
+				<span>{s.label}</span>
+			</button>
+		))}
+	</nav>
 
-				<a
-					href="https://github.com/elskow"
-					target="_blank"
-					rel="noopener noreferrer"
-					class="hud-link group inline-flex items-center gap-0.5 text-[#F4F0EA]/75 hover:text-[#F4F0EA] transition-colors"
-				>
-					<span>GitHub</span>
-					<Icon name="arrow-up-right" class="w-3 h-3 opacity-60 group-hover:opacity-100 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all" />
-				</a>
-
-				<a
-					href="https://linkedin.com/in/helmyl"
-					target="_blank"
-					rel="noopener noreferrer"
-					class="hud-link group inline-flex items-center gap-0.5 text-[#F4F0EA]/75 hover:text-[#F4F0EA] transition-colors"
-				>
-					<span>LinkedIn</span>
-					<Icon name="arrow-up-right" class="w-3 h-3 opacity-60 group-hover:opacity-100 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all" />
-				</a>
-
-				<a
-					href="mailto:helmyl.work@gmail.com"
-					class="hud-link text-[#F4F0EA]/75 hover:text-[#F4F0EA] transition-colors"
-				>
-					Email
-				</a>
-			</nav>
-		</div>
-	</main>
-
-	<AboutPanel />
-	<PlacesPanel jobs={experience} />
-
-	<!-- Sound controls sit outside main, so they stay reachable while visiting a place -->
-	<div class="sound-controls fixed z-40 left-6 sm:left-8 bottom-20 sm:bottom-8 flex gap-5 text-[11px] uppercase tracking-[0.12em]">
-		<button type="button" data-btn-sound aria-pressed="false" class="hud-link uppercase text-[#F4F0EA]/65 hover:text-[#F4F0EA] transition-colors cursor-pointer">
-			Sound Off
+	<!-- Sound controls anchored bottom-left -->
+	<div class="sound-controls fixed z-40 left-3 sm:left-5 bottom-4 sm:bottom-5 flex gap-1">
+		<button
+			type="button"
+			data-btn-sound
+			aria-pressed="false"
+			aria-label="Sound"
+			title="Sound (M)"
+			class="hud-icon group grid place-items-center w-9 h-9 sm:w-10 sm:h-10 rounded-full text-[#F3EFE7]/65 hover:text-[#F3EFE7] hover:bg-white/5 transition-colors cursor-pointer"
+		>
+			<Icon name="volume-x" class="w-[17px] h-[17px] group-aria-pressed:hidden" />
+			<Icon name="volume-2" class="w-[17px] h-[17px] hidden group-aria-pressed:block" />
 		</button>
-		<button type="button" data-btn-music aria-pressed="true" hidden class="hud-link uppercase text-[#F4F0EA]/65 hover:text-[#F4F0EA] transition-colors cursor-pointer">
-			Music On
+		<button
+			type="button"
+			data-btn-music
+			aria-pressed="true"
+			aria-label="Music"
+			title="Music"
+			hidden
+			class="hud-icon group relative grid place-items-center w-9 h-9 sm:w-10 sm:h-10 rounded-full text-[#F3EFE7]/65 hover:text-[#F3EFE7] hover:bg-white/5 transition-colors cursor-pointer"
+		>
+			<Icon name="music" class="w-[17px] h-[17px] opacity-50 group-aria-pressed:opacity-100" />
+			<span class="absolute w-5 h-[1.5px] -rotate-45 bg-current group-aria-pressed:hidden" aria-hidden="true"></span>
 		</button>
 	</div>
 </Base>
 
-<style>
-	/* On phones the bottom sheet covers this corner. */
-	@media (max-aspect-ratio: 4/5) {
-		:global(html[data-place]) .sound-controls,
-		:global(html[data-about]) .sound-controls {
+<style is:global>
+	.hud-shadow {
+		text-shadow: 0 1px 14px rgba(0, 0, 0, 0.72);
+	}
+
+	.hud-icon {
+		filter: drop-shadow(0 1px 6px rgba(0, 0, 0, 0.65));
+	}
+
+	.booting .hud-top,
+	.booting .place-dock,
+	.booting .hotspot-layer,
+	.booting .sound-controls {
+		opacity: 0;
+		pointer-events: none;
+	}
+
+	.hud-top,
+	.place-dock,
+	.hotspot-layer,
+	.sound-controls {
+		transition: opacity 520ms var(--ease-expo);
+	}
+
+	/* Softly quiet top chrome while reading a tactile object */
+	html[data-place] .hud-top {
+		opacity: 0.48;
+	}
+
+	html[data-place] .hud-top:hover {
+		opacity: 1;
+	}
+
+	/* ── Places in the valley: a small ember, and its name when you reach for it ── */
+	.hotspot-layer {
+		transition: opacity 260ms var(--ease-expo), visibility 0s 260ms;
+	}
+
+	html[data-place] .hotspot-layer {
+		opacity: 0;
+		visibility: hidden;
+	}
+
+	.hotspot {
+		position: fixed;
+		top: 0;
+		left: 0;
+		width: 36px;
+		height: 36px;
+		margin: -18px 0 0 -18px;
+		padding: 0;
+		display: grid;
+		place-items: center;
+		border: 0;
+		background: transparent;
+		cursor: pointer;
+		pointer-events: none;
+		opacity: 0;
+		transition: opacity 320ms var(--ease-expo);
+		will-change: transform;
+	}
+
+	.hotspot[data-ready='true'] {
+		opacity: 1;
+		pointer-events: auto;
+	}
+
+	html[data-place] .hotspot {
+		pointer-events: none !important;
+	}
+
+	.hotspot-ember {
+		width: 7px;
+		height: 7px;
+		border-radius: 999px;
+		background: #fff1d6;
+		/* a fine ring sets it apart from the real lamps and windows */
+		outline: 1px solid rgba(255, 241, 214, 0.55);
+		outline-offset: 5px;
+		box-shadow:
+			0 0 6px 2px rgba(255, 184, 92, 0.75),
+			0 0 18px 6px rgba(255, 150, 50, 0.25);
+		animation: ember 3.6s ease-in-out infinite;
+		transition: transform 240ms var(--ease-tactile);
+	}
+
+	.hotspot-tag {
+		position: absolute;
+		bottom: calc(100% - 4px);
+		left: 50%;
+		font-family: var(--font-news);
+		font-style: italic;
+		font-size: 19px;
+		white-space: nowrap;
+		color: #fbf1de;
+		text-shadow:
+			0 1px 2px rgba(0, 0, 0, 0.9),
+			0 0 14px rgba(0, 0, 0, 0.9);
+		opacity: 0;
+		transform: translate(-50%, 4px);
+		transition:
+			opacity 220ms ease,
+			transform 220ms var(--ease-tactile);
+	}
+
+	.hotspot:hover .hotspot-ember,
+	.hotspot:focus-visible .hotspot-ember {
+		transform: scale(1.6);
+	}
+
+	.hotspot:hover .hotspot-tag,
+	.hotspot:focus-visible .hotspot-tag {
+		opacity: 1;
+		transform: translate(-50%, 0);
+	}
+
+	@keyframes ember {
+		50% {
+			opacity: 0.55;
+		}
+	}
+
+	/* ── Navigation: words on the water ── */
+	.dock-btn {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		padding: 8px 2px 6px;
+		border: 0;
+		border-bottom: 1px solid transparent;
+		background: transparent;
+		color: rgba(243, 239, 231, 0.7);
+		font-family: var(--font-news);
+		font-size: 18px;
+		white-space: nowrap;
+		cursor: pointer;
+		text-shadow: 0 1px 10px rgba(0, 0, 0, 0.9);
+		transition:
+			color 180ms ease,
+			border-color 180ms ease;
+	}
+
+	.dock-btn:hover {
+		color: #fff6e6;
+	}
+
+	.dock-btn[aria-pressed='true'] {
+		color: #fff6e6;
+		border-bottom-color: rgba(255, 190, 105, 0.85);
+	}
+
+	@media (max-width: 640px) {
+		.hud-hide,
+		.hotspot-tag {
+			display: none;
+		}
+
+		.sound-controls {
+			bottom: 4.5rem;
+		}
+
+		html[data-place] .hud-top {
+			opacity: 0;
+			pointer-events: none;
+		}
+
+		html[data-place] .sound-controls {
 			display: none;
 		}
 	}
-	.hud-link {
-		text-shadow: 0 1px 12px rgba(0, 0, 0, 0.55);
+
+	@media (prefers-reduced-motion: reduce) {
+		.hotspot-ember {
+			animation: none;
+		}
+		.hud-top,
+		.place-dock,
+		.hotspot-layer,
+		.sound-controls {
+			transition: none;
+		}
 	}
 </style>
 
 <script>
 	import { initSound } from '@/scripts/soundscape';
+	import { SCENERIES, resolvePlace } from '@/data/sceneries';
 
-	// 1. Live Surabaya clock (WIB / Asia/Jakarta)
-	const timeEl = document.querySelector<HTMLElement>('[data-local-time]');
-	const presenceDot = document.querySelector<HTMLElement>('[data-presence-dot]');
-
-	const updateClock = () => {
-		if (!timeEl) return;
-		const formatted = new Intl.DateTimeFormat('en-GB', {
-			timeZone: 'Asia/Jakarta',
-			hour: '2-digit',
-			minute: '2-digit',
-			hour12: false
-		}).format(new Date());
-		timeEl.textContent = `${formatted} WIB`;
-	};
-	updateClock();
-	setInterval(updateClock, 15_000);
-
-	// 2. Place triggers + quiet keyboard shortcuts (P / E / A / M)
-	const openTab = (tab: string) => {
-		// Every section is a place in the scene, addressed by the URL so Back works.
-		location.hash = tab;
-	};
-
-	document.querySelectorAll<HTMLButtonElement>('[data-open-tab]').forEach((btn) => {
-		btn.addEventListener('click', () => openTab(btn.dataset.openTab ?? 'projects'));
+	const keyToPlace = new Map<string, string>();
+	SCENERIES.forEach((s) => {
+		s.keys.forEach((k) => keyToPlace.set(k.toLowerCase(), s.id));
 	});
+
+	const openPlace = (id: string) => {
+		if (resolvePlace(location.hash) === id) {
+			history.replaceState(null, '', location.pathname + location.search);
+			window.dispatchEvent(new PopStateEvent('popstate'));
+			return;
+		}
+		location.hash = id;
+	};
+
+	document.querySelectorAll<HTMLButtonElement>('[data-open-place]').forEach((btn) => {
+		btn.addEventListener('click', () => {
+			const id = btn.dataset.openPlace;
+			if (id) openPlace(id);
+		});
+	});
+
+	const sound = initSound();
 
 	window.addEventListener('keydown', (e) => {
 		if (e.metaKey || e.ctrlKey || e.altKey) return;
 		const tag = (e.target as HTMLElement | null)?.tagName;
 		if (tag === 'INPUT' || tag === 'TEXTAREA') return;
 		const key = e.key.toLowerCase();
-		if (key === 'p') openTab('projects');
-		else if (key === 'e') openTab('experience');
-		else if (key === 'a') openTab('about');
-		else if (key === 'm') sound.toggle();
-	});
-
-	// 3. Music and night sounds (see src/scripts/soundscape.ts)
-	const sound = initSound();
-
-	// The presence dot follows press-and-hold on the scene
-	window.addEventListener('obs-hold', (e) => {
-		const active = Boolean((e as CustomEvent<{ active?: boolean }>).detail?.active);
-		if (presenceDot) presenceDot.style.transform = active ? 'scale(1.45)' : 'scale(1)';
+		const target = keyToPlace.get(key);
+		if (target) {
+			location.hash = target;
+		} else if (key === 'm') {
+			sound.toggle();
+		}
 	});
 </script>

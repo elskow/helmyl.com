@@ -41,6 +41,9 @@
 	import * as THREE from 'three';
 	import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 	import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+	import { resolvePlace, SCENERY_IDS, type PlaceId, type SceneryId } from '@/data/sceneries';
+	import { buildSceneryProps } from '@/scripts/cabinProps';
+	import { coniferBuilders, toGeo } from '@/scripts/conifer';
 
 	const PLANET_RADIUS_KM = 6371.0;
 	const WATER_LEVEL_KM = 0.0;
@@ -48,7 +51,7 @@
 	const REF_WORLD_Z = -89412.0;
 	const DISP_TILE_FREQ = 0.16; // cycles per km (1 seamless eroded tile = 6.25 km)
 	const DISP_AMPLITUDE = 0.42; // km max eroded crag/gully relief
-	const CABIN_DIST = 0.66;
+	const CABIN_DIST = 0.50;
 	const CABIN_AZ = (17 * Math.PI) / 180;
 
 	const splitFloat64 = (v: number): [number, number] => {
@@ -60,6 +63,9 @@
 		const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0)));
 		return t * t * (3 - 2 * t);
 	};
+	// Tall screens see a wider angle, so the cabin and the jetty both stay in frame.
+	const wideFovFor = (aspect: number) =>
+		42 - 10 * smoothstep(0.7, 1.5, aspect) + 8 * (1 - smoothstep(0.42, 0.8, aspect));
 
 	const fract = (x: number) => x - Math.floor(x);
 
@@ -570,7 +576,7 @@
 
 		const worldX = REF_WORLD_X + 0.15;
 		const worldZ = REF_WORLD_Z - 0.4;
-		const camAlt = WATER_LEVEL_KM + 0.085;
+		const camAlt = WATER_LEVEL_KM + 0.068;
 		const lampPos = new THREE.Vector3(
 			CABIN_DIST * Math.sin(CABIN_AZ) - 0.02,
 			0.055 - camAlt,
@@ -1582,70 +1588,7 @@
 				`
 			});
 
-		const toGeo = (pos: number[], nor: number[], col: number[], occ?: number[]) => {
-			const g = new THREE.BufferGeometry();
-			g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-			g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-			g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-			g.setAttribute(
-				'aOccSss',
-				new THREE.Float32BufferAttribute(occ ?? Array.from({ length: pos.length / 3 }, () => [1, 0]).flat(), 2)
-			);
-			return g;
-		};
-
-		// Conifer of stacked jagged boughs, height 1. AO is baked darker low and near the trunk.
-		const buildConifer = (tiers: number, points: number, spread: number, crownBase: number, droop: number) => {
-			const pos: number[] = [];
-			const nor: number[] = [];
-			const col: number[] = [];
-			const occ: number[] = [];
-			const push = (p: number[], n: number[], c: number[], ao: number, sss: number) => {
-				const l = Math.hypot(n[0], n[1], n[2]);
-				pos.push(...p);
-				nor.push(n[0] / l, n[1] / l, n[2] / l);
-				col.push(...c);
-				occ.push(ao, sss);
-			};
-			const span = 0.9 - crownBase;
-			for (let k = 0; k < tiers; k++) {
-				const t = k / tiers;
-				const y = crownBase + t * span + (tRand() - 0.5) * 0.03;
-				const radius = spread * (1 - t * 0.82) * (0.85 + tRand() * 0.3);
-				const apexY = k === tiers - 1 ? 1.0 : y + (span / tiers) * 2.4;
-				const height = 0.35 + 0.65 * t;
-				const rim: { p: number[]; tip: boolean }[] = [];
-				for (let i = 0; i < points * 2; i++) {
-					const a = (i / (points * 2)) * Math.PI * 2 + k * 2.4;
-					const tip = i % 2 === 0;
-					const r = radius * (tip ? 0.8 + tRand() * 0.4 : 0.42 + tRand() * 0.15);
-					rim.push({ p: [Math.cos(a) * r, y + (tip ? -droop : droop * 0.5), Math.sin(a) * r], tip });
-				}
-				for (let i = 0; i < rim.length; i++) {
-					const a = rim[i];
-					const b = rim[(i + 1) % rim.length];
-					const n = [(a.p[0] + b.p[0]) * 2, radius, (a.p[2] + b.p[2]) * 2];
-					push([0, apexY, 0], n, [0.008, 0.017, 0.014], 0.3 + 0.45 * t, 0.1);
-					for (const v of [a, b])
-						push(
-							v.p,
-							[v.p[0], radius * 0.45, v.p[2]],
-							v.tip ? [0.021, 0.046, 0.033] : [0.010, 0.022, 0.018],
-							height * (v.tip ? 1.0 : 0.45),
-							v.tip ? 1.0 : 0.25
-						);
-				}
-			}
-			for (let i = 0; i < 5; i++) {
-				const a = (i / 5) * Math.PI * 2;
-				const b = ((i + 1) / 5) * Math.PI * 2;
-				for (const [g, y] of [[a, -0.08], [b, -0.08], [(a + b) / 2, crownBase + 0.4]]) {
-					const r = y < 0 ? 0.035 : 0.004;
-					push([Math.cos(g) * r, y, Math.sin(g) * r], [Math.cos(g), 0.1, Math.sin(g)], [0.016, 0.010, 0.008], y < 0 ? 0.35 : 0.7, 0);
-				}
-			}
-			return toGeo(pos, nor, col, occ);
-		};
+		const { buildConifer, buildHeroConifer } = coniferBuilders(() => tRand());
 
 		/* Recursive broadleaf / dead snag: branches fork with random angle, length and count. */
 		const buildBranching = (depthMax: number, leaves: number, bark: number[], leafColor: number[]) => {
@@ -1751,93 +1694,6 @@
 		};
 
 		// High-poly conifer, height 1: furrowed trunk, sagging branches, thousands of needle sprays.
-		const buildHeroConifer = (whorls: number, spread: number, crownBase: number, limbs = 8, density = 1) => {
-			const pos: number[] = [];
-			const nor: number[] = [];
-			const col: number[] = [];
-			const occ: number[] = [];
-			const mat: number[] = [];
-			const tri = (p: THREE.Vector3[], n: THREE.Vector3[], c: number[], o: [number, number][], m: number) => {
-				for (let i = 0; i < 3; i++) {
-					pos.push(p[i].x, p[i].y, p[i].z);
-					nor.push(n[i].x, n[i].y, n[i].z);
-					col.push(...c);
-					occ.push(...o[i]);
-					mat.push(m);
-				}
-			};
-			const tube = (pts: THREE.Vector3[], radii: number[], sides: number, ao: number) => {
-				const rings = pts.map((c, k) => {
-					const dir = (pts[k + 1] ?? c).clone().sub(pts[k - 1] ?? c).normalize();
-					const a = new THREE.Vector3(0, 0, 1).cross(dir);
-					if (a.lengthSq() < 0.01) a.set(1, 0, 0);
-					a.normalize();
-					const b = dir.clone().cross(a);
-					return Array.from({ length: sides }, (_, i) => {
-						const t = (i / sides) * Math.PI * 2;
-						const n = a.clone().multiplyScalar(Math.cos(t)).addScaledVector(b, Math.sin(t));
-						const r = radii[k] * (1 + 0.16 * Math.sin(t * 7 + k * 1.3) * Math.sin(t * 3 - k));
-						return { p: c.clone().addScaledVector(n, r), n };
-					});
-				});
-				const o: [number, number][] = [[ao, 0], [ao, 0], [ao, 0]];
-				for (let k = 0; k < rings.length - 1; k++)
-					for (let i = 0; i < sides; i++) {
-						const a = rings[k][i];
-						const b = rings[k][(i + 1) % sides];
-						const c = rings[k + 1][i];
-						const d = rings[k + 1][(i + 1) % sides];
-						tri([a.p, b.p, d.p], [a.n, b.n, d.n], [0.045, 0.028, 0.019], o, 4);
-						tri([a.p, d.p, c.p], [a.n, d.n, c.n], [0.045, 0.028, 0.019], o, 4);
-					}
-			};
-			const trunk = Array.from({ length: 17 }, (_, i) => new THREE.Vector3(Math.sin(i * 0.7) * 0.004, -0.08 + (i / 16) * 1.04, Math.cos(i * 0.9) * 0.004));
-			tube(trunk, trunk.map((_, i) => 0.036 * (1 - i / 17) + (i < 2 ? 0.014 : 0)), 18, 0.7);
-
-			const up = new THREE.Vector3(0, 1, 0);
-			for (let w = 0; w < whorls; w++) {
-				const t = w / whorls;
-				const y = crownBase + t * (0.97 - crownBase);
-				const count = limbs;
-				for (let j = 0; j < count; j++) {
-					const az = (j / count) * Math.PI * 2 + w * 2.39 + (tRand() - 0.5) * 0.5;
-					const len = spread * (1 - t * 0.86) * (0.75 + tRand() * 0.45);
-					const out = new THREE.Vector3(Math.cos(az), 0, Math.sin(az));
-					const side = new THREE.Vector3(-out.z, 0, out.x);
-					const at = (k: number) => out.clone().multiplyScalar(len * k).setY(y + (tRand() - 0.5) * 0.008 - len * (0.55 * k - 0.38 * k * k));
-					const spine = [0, 0.33, 0.66, 1].map(at);
-					tube(spine, [0.007 * (1 - t * 0.6), 0.005 * (1 - t * 0.6), 0.003, 0.001], density < 1 ? 3 : 6, 0.45);
-					const sprays = Math.round((16 + len * 110) * density);
-					for (let q = 0; q < sprays; q++) {
-						const k = 0.12 + (q / sprays) * 0.92;
-						const seg = Math.min(2, Math.floor(k * 3));
-						const root = spine[seg].clone().lerp(spine[seg + 1], Math.min(1, k * 3 - seg));
-						const sign = q % 2 ? 1 : -1;
-						const reach = len * 0.34 * (1 - k * 0.55) * (0.7 + tRand() * 0.6) + 0.012;
-						const tip = root.clone()
-							.addScaledVector(side, sign * reach * 0.8)
-							.addScaledVector(out, reach * 0.65)
-							.addScaledVector(up, -reach * (0.15 + tRand() * 0.45));
-						const wide = out.clone().multiplyScalar((0.011 + tRand() * 0.007) / Math.sqrt(density)).addScaledVector(up, (tRand() - 0.5) * 0.012);
-						const n = out.clone().multiplyScalar(0.6).addScaledVector(up, 0.8).addScaledVector(side, sign * 0.3).normalize();
-						const ao = 0.3 + 0.7 * k * (0.55 + 0.45 * t);
-						const shade = 0.7 + tRand() * 0.7;
-						const c = [0.017 * shade, 0.042 * shade, 0.028 * shade];
-						const a = root.clone().add(wide);
-						const b = root.clone().sub(wide);
-						const mid = root.clone().lerp(tip, 0.5);
-						tri([a, mid.clone().addScaledVector(wide, 0.9), tip], [n, n, n], c, [[ao * 0.6, 0.3], [ao, 0.8], [ao, 1]], 5);
-						tri([b, tip, mid.clone().addScaledVector(wide, -0.9)], [n, n, n], c, [[ao * 0.6, 0.3], [ao, 1], [ao, 0.8]], 5);
-						tri([a, tip, b], [n, n, n], c.map((x) => x * 0.7), [[ao * 0.5, 0.2], [ao, 0.8], [ao * 0.5, 0.2]], 5);
-					}
-				}
-			}
-			const g = toGeo(pos, nor, col, occ);
-			g.setAttribute('aTex', new THREE.Float32BufferAttribute(pos, 3));
-			g.setAttribute('aMat', new THREE.Float32BufferAttribute(mat, 1));
-			return g;
-		};
-
 		const dummy = new THREE.Object3D();
 		const tint = new THREE.Color();
 		type Inst = { m: THREE.Matrix4; c: THREE.Color };
@@ -2366,6 +2222,9 @@
 		solidPart(place(rim, -0.038, waterLocal + 0.006, 0.15, 0, 0.25), 1, wood, 1);
 		for (const z of [-0.009, 0.008]) box(0.019, 0.0012, 0.004, 1, wood, -0.038, waterLocal + 0.0052, 0.15 + z, 0.8, 0, 0.25);
 
+		// Diegetic interactive scenery props merged into the exact same two meshes (0 extra draw calls).
+		const propAnchors = buildSceneryProps({ box, log, glowAt, BASE, front, deck, wood, darkWood });
+
 		const solidMesh = new THREE.Mesh(mergeGeometries(parts), makeSolidMat(0, true));
 		const glow = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 1.05, 0.28), side: THREE.DoubleSide });
 		const glowMesh = new THREE.Mesh(mergeGeometries(glowParts.map((g) => (g.index ? g.toNonIndexed() : g))), glow);
@@ -2380,6 +2239,12 @@
 		scene.add(cabin);
 		cabin.updateMatrixWorld(true);
 		lampPos.set(0.008, BASE + 0.025, front + 0.022).applyMatrix4(cabin.matrixWorld);
+
+		const worldAnchors: Record<SceneryId, THREE.Vector3> = {
+			helmy: propAnchors.helmy.clone().applyMatrix4(cabin.matrixWorld),
+			career: propAnchors.career.clone().applyMatrix4(cabin.matrixWorld),
+			work: propAnchors.work.clone().applyMatrix4(cabin.matrixWorld)
+		};
 
 
 		/* Chimney smoke */
@@ -2408,7 +2273,7 @@
 							vAge * 0.11,
 							cos(vAge * 7.0 + aSeed * 30.0) * 0.006 * vAge);
 						vec4 mv = modelViewMatrix * vec4(p, 1.0);
-						gl_PointSize = clamp((7.0 + vAge * 30.0) * 0.66 / -mv.z, 2.0, 60.0) * uDpr;
+						gl_PointSize = clamp((7.0 + vAge * 30.0) * ${CABIN_DIST.toFixed(2)} / -mv.z, 2.0, 60.0) * uDpr;
 						gl_Position = projectionMatrix * mv;
 						#include <logdepthbuf_vertex>
 					}
@@ -3424,6 +3289,7 @@
 				uTime: { value: 0 },
 				uScroll: { value: 0 },
 				uExposure: { value: 0 },
+				uRawOptics: { value: 0 },
 
 			},
 			vertexShader: passVert,
@@ -3453,6 +3319,7 @@
 				uniform highp float uTime;
 				uniform float uScroll;
 				uniform float uExposure;
+				uniform float uRawOptics;
 
 				highp float hash(highp vec2 p) {
 					return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
@@ -3511,7 +3378,7 @@
 				void main() {
 					vec2 centered = vUv - 0.5;
 					float r2 = dot(centered, centered);
-					vec2 uv = clamp(0.5 + centered * (1.0 + r2 * 0.024), 0.001, 0.999);
+					vec2 uv = mix(clamp(0.5 + centered * (1.0 + r2 * 0.024), 0.001, 0.999), vUv, uRawOptics);
 
 					#ifdef LITE
 						// Phones: no edge condensation, lens fringe, sharpening or depth of field.
@@ -3582,7 +3449,7 @@
 					#endif
 
 					float vig = pow(clamp(1.0 - r2 * 0.68, 0.0, 1.0), 1.45);
-					col *= mix(0.48, 1.0, vig);
+					col *= mix(mix(0.48, 1.0, vig), 1.0, uRawOptics);
 
 					col *= exp2(0.08 + uExposure * 0.85);
 					col = acesFilm(col);
@@ -3594,7 +3461,7 @@
 					col *= mix(vec3(0.88, 1.0, 1.07), vec3(1.07, 1.0, 0.90), smoothstep(0.08, 0.60, lum));
 					col = col * 0.992 + vec3(0.003, 0.005, 0.008);
 
-					col += (hash(gl_FragCoord.xy + fract(uTime * 0.31) * 47.0) - 0.5) * 0.024 * (1.0 - 0.5 * dot(col, vec3(0.333)));
+					col += (hash(gl_FragCoord.xy + fract(uTime * 0.31) * 47.0) - 0.5) * 0.024 * (1.0 - 0.5 * dot(col, vec3(0.333))) * (1.0 - uRawOptics);
 					gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
 				}
 			`
@@ -3650,62 +3517,120 @@
 		// picture of the old view and one of the new can be re-projected to any angle in between.
 		// That gives a true camera move without redrawing the scene while it happens.
 		type Pose = { yaw: number; pitch: number; fov: number };
-		const MOVE_SECONDS = 1.4;
+		type PlaceName = PlaceId;
+		const MOVE_SECONDS = 0.95;
 		const snapshot = () =>
 			new THREE.WebGLRenderTarget(1, 1, { type: THREE.UnsignedByteType, depthBuffer: false, stencilBuffer: false });
 		let shotFrom = snapshot();
-		const shotTo = snapshot();
 		let spare = snapshot();
-		let travel: { from: Pose; t: number; ready: boolean } | null = null;
+		const placeShots: Record<PlaceName, THREE.WebGLRenderTarget> = {
+			home: snapshot(),
+			helmy: snapshot(),
+			career: snapshot(),
+			work: snapshot()
+		};
+		const validPlaceShots = new Set<PlaceName>();
+		let travel: {
+			from: Pose;
+			toPlace: PlaceName;
+			toShot: Shot;
+			t: number;
+			bakeStage: 0 | 1 | 2 | 3; // 0: refl, 1: cache+waterData, 2: scene+fog+dof+bloom+capture, 3: done
+		} | null = null;
 		const warpMat = new THREE.ShaderMaterial({
 			depthTest: false,
 			depthWrite: false,
 			uniforms: {
 				tFrom: { value: null as THREE.Texture | null },
 				tTo: { value: null as THREE.Texture | null },
+				tHome: { value: null as THREE.Texture | null },
 				uFromRot: { value: new THREE.Matrix3() },
 				uToRot: { value: new THREE.Matrix3() },
+				uHomeRot: { value: new THREE.Matrix3() },
 				uTan: { value: 1 },
 				uFromTan: { value: 1 },
 				uToTan: { value: 1 },
+				uHomeTan: { value: 1 },
 				uAspect: { value: 1 },
-				uBlend: { value: 0 }
+				uBlend: { value: 0 },
+				uTime: { value: 0 },
+				uApplyPost: { value: 1 },
+				uHasTo: { value: 1 },
+				uHasHome: { value: 0 }
 			},
 			vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
 			fragmentShader: /* glsl */ `
+				precision highp float;
 				uniform sampler2D tFrom;
 				uniform sampler2D tTo;
+				uniform sampler2D tHome;
 				uniform mat3 uFromRot;
 				uniform mat3 uToRot;
+				uniform mat3 uHomeRot;
 				uniform float uTan;
 				uniform float uFromTan;
 				uniform float uToTan;
+				uniform float uHomeTan;
 				uniform float uAspect;
 				uniform float uBlend;
+				uniform float uTime;
+				uniform float uApplyPost;
+				uniform float uHasTo;
+				uniform float uHasHome;
 				varying vec2 vUv;
 
-				// Where a viewing ray lands in one of the two pictures, and how far inside its edge.
+				highp float hash(highp vec2 p) {
+					return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+				}
+
+				// Where a viewing ray lands in one of the snapshots, and how far inside its edge.
 				vec3 project(mat3 rot, float tanHalf, vec3 ray) {
 					vec3 d = rot * ray;
 					vec2 uv = d.xy / max(-d.z, 0.001) / vec2(tanHalf * uAspect, tanHalf) * 0.5 + 0.5;
 					vec2 edge = min(uv, 1.0 - uv);
-					return vec3(clamp(uv, 0.0, 1.0), smoothstep(0.0, 0.08, min(edge.x, edge.y)));
+					return vec3(clamp(uv, 0.0, 1.0), smoothstep(0.0, 0.14, min(edge.x, edge.y)));
 				}
 
 				void main() {
-					vec3 ray = vec3((vUv * 2.0 - 1.0) * vec2(uTan * uAspect, uTan), -1.0);
+					vec2 centered = vUv - 0.5;
+					float r2 = dot(centered, centered);
+					vec2 uv = mix(vUv, clamp(0.5 + centered * (1.0 + r2 * 0.024), 0.001, 0.999), uApplyPost);
+					vec3 ray = vec3((uv * 2.0 - 1.0) * vec2(uTan * uAspect, uTan), -1.0);
 					vec3 a = project(uFromRot, uFromTan, ray);
-					vec3 b = project(uToRot, uToTan, ray);
-					float wa = (1.0 - uBlend) * a.z + 0.001 * a.z + 0.00001;
-					float wb = uBlend * b.z + 0.001 * b.z;
-					gl_FragColor = vec4((texture2D(tFrom, a.xy).rgb * wa + texture2D(tTo, b.xy).rgb * wb) / (wa + wb), 1.0);
+					vec3 col;
+					if (uHasTo > 0.5) {
+						vec3 b = project(uToRot, uToTan, ray);
+						float wa = (1.0 - uBlend) * a.z + 0.001 * a.z + 0.00001;
+						float wb = uBlend * b.z + 0.001 * b.z;
+						vec3 pairCol = (texture2D(tFrom, a.xy).rgb * wa + texture2D(tTo, b.xy).rgb * wb) / (wa + wb);
+						float cov = clamp(a.z + b.z, 0.0, 1.0);
+						if (uHasHome > 0.5 && cov < 0.999) {
+							vec3 h = project(uHomeRot, uHomeTan, ray);
+							col = mix(texture2D(tHome, h.xy).rgb, pairCol, smoothstep(0.0, 0.95, cov));
+						} else {
+							col = pairCol;
+						}
+					} else {
+						col = texture2D(tFrom, a.xy).rgb;
+					}
+					if (uApplyPost > 0.5) {
+						float vig = pow(clamp(1.0 - r2 * 0.68, 0.0, 1.0), 1.45);
+						col *= mix(0.48, 1.0, vig);
+						col += (hash(gl_FragCoord.xy + fract(uTime * 0.31) * 47.0) - 0.5) * 0.024 * (1.0 - 0.5 * dot(col, vec3(0.333)));
+					}
+					gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
 				}
 			`
 		});
 		const warpScene = new THREE.Scene();
 		warpScene.add(new THREE.Mesh(quadGeo, warpMat));
 
-		const ease = (t: number) => t * t * t * (t * (t * 6 - 15) + 10);
+		const easeGlide = (t: number) => {
+			const c = Math.max(0, Math.min(1, t));
+			const cubic = c < 0.5 ? 4 * c * c * c : 1 - Math.pow(-2 * c + 2, 3) / 2;
+			const quint = c * c * c * (c * (c * 6 - 15) + 10);
+			return cubic * 0.4 + quint * 0.6;
+		};
 		const tanOf = (fov: number) => Math.tan(THREE.MathUtils.degToRad(fov / 2));
 		const rotationOf = (p: Pose) =>
 			new THREE.Matrix3().setFromMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(p.pitch, p.yaw, 0, 'YXZ')));
@@ -3741,27 +3666,68 @@
 			return low;
 		};
 		// Returns the view it drew, which can be slightly tighter than the one asked for.
-		const drawWarp = (from: Pose, to: Pose, t: number, target: THREE.WebGLRenderTarget | null) => {
-			const now = between(from, to, ease(t));
+		const drawWarp = (
+			from: Pose,
+			to: Pose,
+			t: number,
+			target: THREE.WebGLRenderTarget | null,
+			toTex: THREE.Texture | null,
+			time: number
+		) => {
+			const k = easeGlide(t);
+			const now = between(from, to, k);
 			const here = rotationOf(now);
 			const u = warpMat.uniforms;
+			const hasTo = !!toTex;
+			const hasHome = validPlaceShots.has('home');
 			u.tFrom.value = shotFrom.texture;
-			u.tTo.value = shotTo.texture;
+			u.tTo.value = toTex;
+			u.uHasTo.value = hasTo ? 1 : 0;
 			u.uFromRot.value.copy(rotationOf(from)).transpose().multiply(here);
 			u.uToRot.value.copy(rotationOf(to)).transpose().multiply(here);
-			const scale = coverScale(tanOf(now.fov), skyUniforms.uAspect.value, [
-				[u.uFromRot.value, tanOf(from.fov)],
-				[u.uToRot.value, tanOf(to.fov)]
-			]);
+			const views: [THREE.Matrix3, number][] = hasTo
+				? [
+					[u.uFromRot.value, tanOf(from.fov)],
+					[u.uToRot.value, tanOf(to.fov)]
+				]
+				: [[u.uFromRot.value, tanOf(from.fov)]];
+			if (hasHome) {
+				const homePose = shotFor('home');
+				u.tHome.value = placeShots.home.texture;
+				u.uHasHome.value = 1;
+				u.uHomeRot.value.copy(rotationOf(homePose)).transpose().multiply(here);
+				u.uHomeTan.value = tanOf(homePose.fov);
+				views.push([u.uHomeRot.value, tanOf(homePose.fov)]);
+			} else {
+				u.uHasHome.value = 0;
+			}
+			const scale = coverScale(tanOf(now.fov), skyUniforms.uAspect.value, views);
 			u.uTan.value = tanOf(now.fov) * scale;
 			u.uFromTan.value = tanOf(from.fov);
 			u.uToTan.value = tanOf(to.fov);
 			u.uAspect.value = skyUniforms.uAspect.value;
-			u.uBlend.value = THREE.MathUtils.smoothstep(t, 0.2, 0.8);
+			if (!hasTo) {
+				u.uBlend.value = 0;
+			} else if (to.fov < from.fov - 0.5) {
+				u.uBlend.value = THREE.MathUtils.smoothstep(k, 0.08, 0.72);
+			} else {
+				u.uBlend.value = THREE.MathUtils.smoothstep(k, 0.12, 0.88);
+			}
+			u.uApplyPost.value = target === null ? 1 : 0;
+			u.uTime.value = time;
 			renderer.setRenderTarget(target);
 			renderer.render(warpScene, quadCam);
 			renderer.setRenderTarget(null);
 			return { ...now, fov: THREE.MathUtils.radToDeg(2 * Math.atan(tanOf(now.fov) * scale)) };
+		};
+
+		const captureRawComp = (target: THREE.WebGLRenderTarget) => {
+			compMat.uniforms.uRawOptics.value = 1;
+			compQuad.material = frozen ? compLite : compMat;
+			renderer.setRenderTarget(target);
+			renderer.render(compScene, quadCam);
+			renderer.setRenderTarget(null);
+			compMat.uniforms.uRawOptics.value = 0;
 		};
 
 		const updateSize = () => {
@@ -3769,13 +3735,13 @@
 			const h = Math.max(1, window.innerHeight);
 			renderer.setSize(w, h, false);
 			camera.aspect = w / h;
-			camera.fov = reflCamera.fov = 46 - 12 * smoothstep(0.7, 1.5, w / h);
+			camera.fov = reflCamera.fov = wideFovFor(w / h);
 			camera.updateProjectionMatrix();
 			reflCamera.aspect = w / h;
 			reflCamera.updateProjectionMatrix();
 
 			skyUniforms.uAspect.value = w / h;
-			skyUniforms.uSkyZoom.value = Math.tan(THREE.MathUtils.degToRad(23)) / Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5));
+			skyUniforms.uSkyZoom.value = 1;
 			skyUniforms.uTanHalfFov.value = Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5));
 
 			const rw = Math.max(1, Math.round(w * dpr * renderScale));
@@ -3787,8 +3753,8 @@
 			const gw = Math.max(1, Math.round(rw * 0.125));
 			const gh = Math.max(1, Math.round(rh * 0.125));
 
-			const size = renderer.getDrawingBufferSize(new THREE.Vector2());
-			[shotFrom, shotTo, spare].forEach((t) => t.setSize(size.x, size.y));
+			[shotFrom, spare, ...Object.values(placeShots)].forEach((t) => t.setSize(rw, rh));
+			validPlaceShots.clear();
 			travel = null;
 			sceneTarget.setSize(rw, rh);
 			cacheTarget.setSize(rw, rh);
@@ -3927,63 +3893,177 @@
 		let last = performance.now();
 		let lastMistStep = performance.now();
 
-		// Where the camera is heading: the wide opening shot, or one of the places.
+		// Where the camera is heading: the wide lakeside shot, or centered closely on a prop.
 		type Shot = { yaw: number; pitch: number; fov: number; focus: number; sway: number };
-		const readPlace = (): 'home' | 'about' | 'projects' | 'experience' => {
-			const name = location.hash.slice(1);
-			return name === 'about' || name === 'projects' || name === 'experience' ? name : 'home';
+		const readPlace = (): PlaceId => resolvePlace(location.hash);
+
+		const PROP_FOV: Record<SceneryId, { desktop: number; portrait: number }> = {
+			helmy: { desktop: 14, portrait: 22 },
+			career: { desktop: 16, portrait: 24 },
+			work: { desktop: 18, portrait: 26 }
 		};
 
-		// Projects looks over the jetty, Experience along the wooded shore.
-		const VIEWS = {
-			projects: { az: 9, dist: 0.57, lift: 0.012, fov: 25 },
-			experience: { az: 22, dist: 0.68, lift: 0.045, fov: 23 }
-		};
-
-		const shotFor = (name: ReturnType<typeof readPlace>): Shot => {
+		const shotFor = (name: PlaceId): Shot => {
 			const aspect = skyUniforms.uAspect.value;
-			const wideFov = 46 - 12 * smoothstep(0.7, 1.5, aspect);
+			const wideFov = wideFovFor(aspect);
 			const portrait = aspect < 0.8;
 
 			if (name === 'home') {
 				const wideTan = Math.tan(THREE.MathUtils.degToRad(wideFov / 2));
+				const xShift = portrait ? 8.5 : 4.2;
 				return {
 					fov: wideFov,
-					yaw: Math.atan((aspect * wideTan) / 3) - CABIN_AZ,
-					pitch: THREE.MathUtils.degToRad(6.0 - 2.4 * smoothstep(0.7, 1.5, aspect)),
+					yaw: Math.atan((aspect * wideTan) / xShift) - CABIN_AZ,
+					pitch: THREE.MathUtils.degToRad(4.8 - 2.0 * smoothstep(0.7, 1.5, aspect)),
 					focus: CABIN_DIST,
 					sway: 1
 				};
 			}
 
-			let fov: number;
-			let bearing: number;
-			let dist: number;
-			let height: number;
-			if (name === 'about') {
-				// Zoom until the cabin spans a set share of the screen width.
-				dist = Math.hypot(cabin.position.x, cabin.position.z);
-				const span = portrait ? 0.45 : 0.16;
-				fov = THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(2 * Math.atan(0.09 / (2 * span * dist * aspect))), 9, wideFov);
-				bearing = CABIN_AZ;
-				height = cabin.position.y + 0.02;
-			} else {
-				const v = VIEWS[name];
-				dist = v.dist;
-				fov = portrait ? 38 : v.fov;
-				bearing = THREE.MathUtils.degToRad(v.az);
-				height = cabin.position.y + v.lift;
-			}
-
-			// The subject sits left of the side panel, or above the bottom sheet.
-			const tan = Math.tan(THREE.MathUtils.degToRad(fov / 2));
+			const p = worldAnchors[name];
+			const dist = Math.hypot(p.x, p.z);
+			const fov = portrait ? PROP_FOV[name].portrait : PROP_FOV[name].desktop;
 			return {
 				fov,
-				yaw: Math.atan(aspect * tan * (portrait ? 0 : -0.34)) - bearing,
-				pitch: Math.atan2(height, dist) - Math.atan(tan * (portrait ? 0.4 : -0.05)),
+				yaw: -Math.atan2(p.x, -p.z),
+				pitch: Math.atan2(p.y, dist),
 				focus: dist,
-				sway: 0.1
+				sway: 0.06
 			};
+		};
+
+		// Project 3D prop anchors onto screen-space coordinates for clickable hotspots.
+		const hotspotNodes = new Map<SceneryId, HTMLElement>();
+		const hotspotCache = new Map<SceneryId, string>();
+		const projTmp = new THREE.Vector3();
+		SCENERY_IDS.forEach((id) => {
+			const el = document.querySelector<HTMLElement>(`[data-hotspot="${id}"]`);
+			if (el) hotspotNodes.set(id, el);
+		});
+
+		const updateHotspots = () => {
+			if (hotspotNodes.size === 0 || visiting !== 'home' || travel) return;
+			const w = Math.max(1, window.innerWidth);
+			const h = Math.max(1, window.innerHeight);
+			SCENERY_IDS.forEach((id) => {
+				const el = hotspotNodes.get(id);
+				if (!el) return;
+				projTmp.copy(worldAnchors[id]).project(camera);
+				if (projTmp.z > 1) return;
+				// Match final pass subtle barrel distortion and keep beacons inside viewport margins.
+				const bend = 1 + ((projTmp.x * projTmp.x + projTmp.y * projTmp.y) / 4) * 0.024;
+				const rawPx = ((projTmp.x / bend + 1) * 0.5) * w;
+				const rawPy = ((1 - projTmp.y / bend) * 0.5) * h;
+				const px = Math.max(20, Math.min(w - 20, rawPx));
+				const py = Math.max(64, Math.min(h - 90, rawPy));
+				const key = `${px.toFixed(1)},${py.toFixed(1)}`;
+				if (hotspotCache.get(id) === key) return;
+				hotspotCache.set(id, key);
+				el.style.transform = `translate3d(${px.toFixed(1)}px, ${py.toFixed(1)}px, 0)`;
+				el.dataset.ready = 'true';
+			});
+		};
+
+		const applyCameraForShot = (s: Shot, applySway = false) => {
+			const tanHalf = Math.tan(THREE.MathUtils.degToRad(s.fov / 2));
+			camera.fov = reflCamera.fov = s.fov;
+			camera.updateProjectionMatrix();
+			reflCamera.updateProjectionMatrix();
+			skyUniforms.uTanHalfFov.value = tanHalf;
+			skyUniforms.uSkyZoom.value = 1;
+			dofUniforms.uFocus.value = compMat.uniforms.uFocus.value = s.focus;
+
+			const sway = applySway && !reduced && !frozen ? s.sway : 0;
+			const yaw = s.yaw - (mx - 0.5) * 0.12 * sway;
+			const pitch = s.pitch + (my - 0.5) * 0.10 * sway;
+
+			camera.position.set(0, 0, 0);
+			camera.rotation.set(pitch, yaw, 0, 'YXZ');
+			camera.updateMatrixWorld();
+
+			const me = camera.matrixWorld.elements;
+			camRight.set(me[0], me[1], me[2]).normalize();
+			camUp.set(me[4], me[5], me[6]).normalize();
+			camForward.set(-me[8], -me[9], -me[10]).normalize();
+
+			return { yaw, pitch, key: `${yaw.toFixed(5)} ${pitch.toFixed(5)} ${s.fov.toFixed(3)}` };
+		};
+
+		const runBakeStage = (stage: 0 | 1 | 2, destShot: Shot, simTime: number, capturePlace?: PlaceName) => {
+			terrainUniforms.uTime.value = simTime;
+			lightUniforms.uTime.value = simTime;
+			waterUniforms.uTime.value = simTime;
+			skyUniforms.uTime.value = simTime;
+			skyUniforms.uExposure.value = exposure;
+			skyUniforms.uMeteorAge.value = reduced ? 99 : meteorAge;
+			starUniforms.uTime.value = simTime;
+			starUniforms.uExposure.value = exposure;
+			compMat.uniforms.uTime.value = reduced ? 0 : simTime;
+			compMat.uniforms.uExposure.value = exposure;
+
+			const dest = applyCameraForShot(destShot, false);
+			if (stage === 0) {
+				const waterY = WATER_LEVEL_KM - camAlt;
+				reflCamera.position.set(0, 2 * waterY, 0);
+				reflCamera.rotation.set(-dest.pitch, dest.yaw, 0, 'YXZ');
+				reflCamera.updateMatrixWorld();
+				syncSkyToCamera(reflCamera);
+
+				waterMesh.visible = false;
+				terrainUniforms.uClipWater.value = 1;
+				renderer.setRenderTarget(reflTarget);
+				gpuBegin('refl');
+				renderer.render(scene, reflCamera);
+				gpuEnd();
+				terrainUniforms.uClipWater.value = 0;
+				waterMesh.visible = true;
+			} else if (stage === 1) {
+				syncSkyToCamera(camera);
+				const live = scene.children.filter((o) => o.renderOrder > 2.95 && o.visible);
+				live.forEach((o) => (o.visible = false));
+				renderer.setRenderTarget(cacheTarget);
+				renderer.render(scene, camera);
+				live.forEach((o) => (o.visible = true));
+				renderer.setRenderTarget(waterData);
+				renderer.render(waterBakeScene, camera);
+				cachedKey = dest.key;
+				bakes++;
+			} else {
+				syncSkyToCamera(camera);
+				waterMesh.material = waterLite;
+				const still = scene.children.filter((o) => o.renderOrder <= 2.95 && o.visible);
+				still.forEach((o) => (o.visible = false));
+				renderer.setRenderTarget(sceneTarget);
+				renderer.autoClear = false;
+				renderer.clear();
+				renderer.render(blitScene, quadCam);
+				renderer.render(scene, camera);
+				renderer.autoClear = true;
+				still.forEach((o) => (o.visible = true));
+
+				fogMat.uniforms.uTime.value = simTime;
+				renderer.setRenderTarget(fogTarget);
+				renderer.render(fogScene, quadCam);
+				if (useDof) {
+					renderer.setRenderTarget(dofTarget);
+					renderer.render(dofScene, quadCam);
+				}
+				renderer.setRenderTarget(bloomA);
+				renderer.render(extractScene, quadCam);
+				renderer.setRenderTarget(bloomB);
+				renderer.render(blurH.scene, quadCam);
+				renderer.setRenderTarget(bloomA);
+				renderer.render(blurV.scene, quadCam);
+				renderer.setRenderTarget(gloomB);
+				renderer.render(gloomH.scene, quadCam);
+				renderer.setRenderTarget(gloomA);
+				renderer.render(gloomV.scene, quadCam);
+
+				if (capturePlace) {
+					captureRawComp(placeShots[capturePlace]);
+					validPlaceShots.add(capturePlace);
+				}
+			}
 		};
 
 		let visiting = readPlace();
@@ -3994,25 +4074,11 @@
 		const syncPlace = () => {
 			const next = readPlace();
 			if (next === visiting) return;
-			if (frozen && !reduced && shot) {
-				if (!travel) {
-					// Photograph the current view.
-					renderer.setRenderTarget(shotFrom);
-					renderer.render(compScene, quadCam);
-					renderer.setRenderTarget(null);
-					travel = { from: { yaw: shot.yaw, pitch: shot.pitch, fov: shot.fov }, t: 0, ready: false };
-				} else if (travel.ready) {
-					// Changed course mid-move: carry on from exactly what is showing now.
-					const to = shot;
-					const showing = drawWarp(travel.from, to, travel.t, spare);
-					[shotFrom, spare] = [spare, shotFrom];
-					travel = { from: showing, t: 0, ready: false };
-				}
-			}
+			// Each place has its own full-bleed Three.js scene now; the lake simply idles
+			// underneath while a place is open and resumes its own camera on the way back.
 			fromShot = shot;
 			move = 0;
 			visiting = next;
-			if (frozen) move = 1;
 			// With reduced motion there is no loop, so jump there and draw once.
 			if (reduced) {
 				move = 1;
@@ -4029,10 +4095,46 @@
 			last = now;
 			const elapsed = (now - start) / 1000;
 
-			if (travel?.ready && shot) {
-				travel.t = Math.min(1, travel.t + dt / MOVE_SECONDS);
-				drawWarp(travel.from, shot, travel.t, null);
-				if (travel.t >= 1) travel = null;
+			if (travel) {
+				const simTime = reduced ? 2.4 : elapsed;
+				const hasShot = validPlaceShots.has(travel.toPlace);
+
+				if (!hasShot) {
+					// Post-resize fallback: hold cleanly at t = 0 while baking the destination once.
+					const stage = travel.bakeStage;
+					if (stage < 3) {
+						runBakeStage(
+							stage as 0 | 1 | 2,
+							travel.toShot,
+							simTime,
+							stage === 2 ? travel.toPlace : undefined
+						);
+						travel.bakeStage = (stage + 1) as 0 | 1 | 2 | 3;
+					}
+					drawWarp(travel.from, travel.toShot, 0, null, null, elapsed);
+					if (travel.bakeStage === 3) last = performance.now();
+					return;
+				}
+
+				const toTex = placeShots[travel.toPlace].texture;
+				if (travel.t < 1) {
+					// Pure warp pass — zero scene bakes during motion for locked 60/120fps.
+					travel.t = Math.min(1, travel.t + dt / MOVE_SECONDS);
+					drawWarp(travel.from, travel.toShot, travel.t, null, toTex, elapsed);
+					return;
+				}
+
+				// Camera has arrived at t = 1; hydrate live buffers behind the still destination frame.
+				drawWarp(travel.from, travel.toShot, 1, null, toTex, elapsed);
+				const stage = travel.bakeStage;
+				if (stage < 3) {
+					runBakeStage(stage as 0 | 1 | 2, travel.toShot, simTime);
+					travel.bakeStage = (stage + 1) as 0 | 1 | 2 | 3;
+				}
+				if (travel.bakeStage === 3) {
+					shot = travel.toShot;
+					travel = null;
+				}
 				return;
 			}
 
@@ -4079,11 +4181,11 @@
 			compMat.uniforms.uTime.value = reduced ? 0 : elapsed;
 			compMat.uniforms.uExposure.value = exposure;
 
-			// 1.6 s move, eased at both ends. The target is recomputed so resizing stays correct.
-			move = Math.min(1, move + dt / 1.6);
+			// Smooth eased move. The target is recomputed so resizing stays correct.
+			move = Math.min(1, move + dt / MOVE_SECONDS);
 			const to = shotFor(visiting);
 			const from = fromShot ?? to;
-			const k = move * move * (3 - 2 * move);
+			const k = easeGlide(move);
 			const mix = (a: number, b: number) => a + (b - a) * k;
 			shot = {
 				yaw: mix(from.yaw, to.yaw),
@@ -4093,26 +4195,8 @@
 				sway: mix(from.sway, to.sway)
 			};
 
-			const tanHalf = Math.tan(THREE.MathUtils.degToRad(shot.fov / 2));
-			camera.fov = reflCamera.fov = shot.fov;
-			camera.updateProjectionMatrix();
-			reflCamera.updateProjectionMatrix();
-			skyUniforms.uTanHalfFov.value = tanHalf;
-			skyUniforms.uSkyZoom.value = Math.tan(THREE.MathUtils.degToRad(23)) / tanHalf;
-			dofUniforms.uFocus.value = compMat.uniforms.uFocus.value = shot.focus;
-
-			const sway = reduced || frozen ? 0 : shot.sway;
-			const yaw = shot.yaw - (mx - 0.5) * 0.12 * sway;
-			const pitch = shot.pitch + (my - 0.5) * 0.10 * sway;
-
-			camera.position.set(0, 0, 0);
-			camera.rotation.set(pitch, yaw, 0, 'YXZ');
-			camera.updateMatrixWorld();
-
-			const me = camera.matrixWorld.elements;
-			camRight.set(me[0], me[1], me[2]).normalize();
-			camUp.set(me[4], me[5], me[6]).normalize();
-			camForward.set(-me[8], -me[9], -me[10]).normalize();
+			const { yaw, pitch, key } = applyCameraForShot(shot, true);
+			updateHotspots();
 
 			if (!reduced) {
 				// Drifting motes on the water are cheap enough for desktops.
@@ -4129,7 +4213,6 @@
 			}
 
 			// A frozen scene only needs redrawing when the view itself changes.
-			const key = `${yaw.toFixed(5)} ${pitch.toFixed(5)} ${shot.fov.toFixed(3)}`;
 			const bake = !frozen || key !== cachedKey;
 
 			// 1. Planar Reflection Pass
@@ -4221,16 +4304,11 @@
 			}
 
 			// 4. Final Optics + Edge Condensation -> ACES -> sRGB -> Film Color Grade
-			// At the start of a move the finished frame is photographed instead of shown.
-			renderer.setRenderTarget(travel ? shotTo : null);
+			renderer.setRenderTarget(null);
 			compQuad.material = frozen ? compLite : compMat;
 			gpuBegin('comp');
 			renderer.render(compScene, quadCam);
 			gpuEnd();
-			if (travel && shot) {
-				travel.ready = true;
-				drawWarp(travel.from, shot, 0, null);
-			}
 		};
 
 		let prevFrame = 0;
@@ -4310,9 +4388,15 @@
 				running = false;
 				return;
 			}
+			// A place scene owns the whole viewport while open: keep the rAF alive but
+			// spend nothing on the lake until the place closes again.
+			if (placeOpen() && !travel) {
+				raf = requestAnimationFrame(tick);
+				return;
+			}
 			// Cap at about 60 fps, so 120 Hz screens do not do double the work.
-			// A steady 30 fps reads better on a phone than an uneven higher rate; desktops get 60.
-			if (now - prevFrame < (touch ? 30 : 14)) {
+			// A steady 30 fps reads better on a phone than an uneven higher rate; desktops get full refresh during warps.
+			if (!travel && now - prevFrame < (touch ? 30 : 12)) {
 				raf = requestAnimationFrame(tick);
 				return;
 			}
@@ -4338,9 +4422,13 @@
 			}
 		};
 
-		const firstFrame = () =>
-			requestAnimationFrame(() => {
+		const firstFrame = () => {
+			const finishFirstFrame = () => {
 				render();
+				if (frozen) {
+					captureRawComp(placeShots[visiting]);
+					validPlaceShots.add(visiting);
+				}
 				// Hold this frame while the loader animates: a live scene competes with it for the GPU.
 				if (!reduced) {
 					// If the loader already gave up, start right away.
@@ -4364,7 +4452,12 @@
 					h: Math.max(...ys) - Math.min(...ys)
 				};
 				window.dispatchEvent(new CustomEvent('obs-ready', { detail }));
-			});
+			};
+
+			// Places now render as their own full-bleed 3D scenes, so there are no lake
+			// snapshot warps to pre-bake; the lake only needs its home frame.
+			requestAnimationFrame(finishFirstFrame);
+		};
 
 		// Prepare every shader this device will use before the first frame, off the main thread
 		// where the browser can, so the loader keeps moving. Which buffer is bound matters:

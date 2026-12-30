@@ -1,0 +1,103 @@
+---
+import { profile } from '@/data/profile';
+---
+
+<article class="note" data-scene-plane>
+	<span class="note-tack" aria-hidden="true"></span>
+	<h2 class="note-lead">{profile.lead}</h2>
+	{profile.paragraphs.map((line) => <p>{line}</p>)}
+	<p class="note-sign">Helmy</p>
+	<nav class="note-links" aria-label="Contact links">
+		{profile.links.map((link) => (
+			<a href={link.href} target={link.external ? '_blank' : undefined} rel={link.external ? 'noopener noreferrer' : undefined}>
+				{link.label}
+			</a>
+		))}
+	</nav>
+</article>
+
+<style>
+	/* A sheet of writing paper tacked to the log wall. */
+	.note {
+		width: clamp(300px, 45vh, 600px);
+		padding: clamp(30px, 4.6vh, 50px) clamp(24px, 3.6vh, 40px) clamp(20px, 3vh, 32px);
+		display: flex;
+		flex-direction: column;
+		gap: clamp(8px, 1.4vh, 14px);
+		background: var(--tex-paper, none) #e8dec4;
+		background-size: 260px;
+		clip-path: var(--edge-paper, none);
+		color: #2b2118;
+		font-family: var(--font-hand);
+		font-size: clamp(19px, 2.6vh, 27px);
+		line-height: 1.22;
+	}
+
+	/* Lit by the window to its right, falling into shadow at the far corner. */
+	.note::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+		pointer-events: none;
+		mix-blend-mode: multiply;
+		background:
+			radial-gradient(120% 90% at 105% 30%, #ffe3b4 0%, #d9b385 45%, #7d6a5c 100%);
+	}
+
+	.note-tack {
+		position: absolute;
+		z-index: 1;
+		top: 12px;
+		left: 50%;
+		width: 12px;
+		height: 12px;
+		margin-left: -6px;
+		border-radius: 50%;
+		background: radial-gradient(circle at 65% 35%, #c9b79a, #5b4632 55%, #24180f);
+		box-shadow: -3px 5px 5px rgba(40, 25, 10, 0.5);
+	}
+
+	.note-lead {
+		font-size: 1.45em;
+		line-height: 1.05;
+	}
+
+	.note-sign {
+		align-self: flex-end;
+		font-size: 1.3em;
+		transform: rotate(-3deg);
+	}
+
+	.note-links {
+		position: relative;
+		z-index: 1;
+		display: flex;
+		gap: 18px;
+	}
+
+	.note-links a {
+		text-decoration: underline;
+		text-underline-offset: 3px;
+		text-decoration-thickness: 1px;
+	}
+
+	.note-links a:hover {
+		color: #7c2a1c;
+	}
+
+	@media (max-width: 820px) {
+		.note {
+			width: min(90vw, 480px);
+			font-size: 20px;
+		}
+	}
+
+	@media (orientation: landscape) and (max-height: 500px) {
+		.note {
+			width: min(46vw, 350px);
+			padding: 20px 22px 12px;
+			gap: 6px;
+			font-size: 16px;
+		}
+	}
+</style>

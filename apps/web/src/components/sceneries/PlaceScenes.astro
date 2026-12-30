@@ -1,0 +1,518 @@
+---
+// Full-bleed Three.js sets for the three tactile places (window note, porch newspaper,
+// jetty pinboard). Each set is a real scene with its own camera, sky, water and lighting;
+// the readable content lives on a DOM sheet projected onto the object in the scene.
+---
+<div class="place-stage" data-place-stage aria-hidden="true">
+	<canvas class="place-canvas" data-place-canvas></canvas>
+	<div class="place-dim" data-place-dim></div>
+</div>
+
+<style is:global>
+	.place-stage {
+		position: fixed;
+		inset: 0;
+		z-index: 29;
+		pointer-events: none;
+		opacity: 0;
+		visibility: hidden;
+		transition:
+			opacity 520ms var(--ease-expo),
+			visibility 0s 520ms;
+	}
+
+	/* Top scrim keeps the site header legible over bright cabin windows / lanterns. */
+	.place-stage::before {
+		content: '';
+		position: absolute;
+		inset: 0 0 auto 0;
+		height: 160px;
+		pointer-events: none;
+		background: linear-gradient(180deg, rgba(2, 3, 7, 0.62) 0%, rgba(2, 3, 7, 0.28) 46%, transparent 100%);
+	}
+
+	.place-stage::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+		pointer-events: none;
+		background: radial-gradient(
+			ellipse 84% 80% at 50% 47%,
+			transparent 46%,
+			rgba(2, 3, 7, 0.4) 86%,
+			rgba(1, 2, 5, 0.76) 100%
+		);
+	}
+
+	html[data-place] .place-stage {
+		opacity: 1;
+		visibility: visible;
+		transition:
+			opacity 620ms 60ms var(--ease-expo),
+			visibility 0s;
+	}
+
+	.place-canvas {
+		display: block;
+		width: 100%;
+		height: 100%;
+	}
+
+	/* The DOM face of each 3D object. Its transform is computed from the live camera. */
+	[data-scene-plane] {
+		position: fixed;
+		top: 0;
+		left: 0;
+		margin: 0;
+		transform-origin: 0 0;
+		pointer-events: auto;
+		opacity: 0;
+		transition: opacity 240ms var(--ease-expo);
+	}
+
+	[data-scene-plane][data-plane-ready='true'] {
+		opacity: 1;
+	}
+
+	/* ── Reading the newspaper on a phone ─────────────────────────────
+	   The sheet leaves the lectern and becomes an ordinary scrolling page over the porch. */
+	html[data-place='career'] .cabin-view[data-view='career']:has([data-read]) {
+		pointer-events: auto;
+		overflow-y: auto;
+		overscroll-behavior: contain;
+		scrollbar-width: none;
+	}
+
+	/* The porch comes back into view under the last story. */
+	.cabin-view[data-view='career']:has([data-read])::after {
+		content: '';
+		display: block;
+		height: 46dvh;
+	}
+
+	[data-scene-plane][data-read] {
+		position: relative;
+		top: auto;
+		left: auto;
+		transform-origin: 50% 0;
+	}
+
+	.place-dim {
+		position: absolute;
+		inset: 0;
+		background: #02030a;
+		opacity: 0;
+		pointer-events: none;
+	}
+
+	/* While reading, the page has the screen to itself. */
+	.hud-top,
+	.place-dock,
+	.sound-controls {
+		transition: opacity 220ms ease;
+	}
+
+	/* The links sit on a little shade, so the page can run underneath them. */
+	html[data-place='career']:has([data-read]) .place-dock::before {
+		content: '';
+		position: absolute;
+		z-index: -1;
+		left: 50%;
+		bottom: -24px;
+		width: 100vw;
+		height: 118px;
+		transform: translateX(-50%);
+		background: linear-gradient(transparent, rgba(2, 3, 7, 0.9) 58%);
+		pointer-events: none;
+	}
+
+	html[data-reading] .hud-top,
+	html[data-reading] .hud-top nav,
+	html[data-reading] .place-dock,
+	html[data-reading] .sound-controls {
+		opacity: 0;
+		pointer-events: none;
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.place-stage,
+		html[data-place] .place-stage,
+		[data-scene-plane] {
+			transition: none;
+		}
+	}
+</style>
+
+<script>
+	import * as THREE from 'three';
+	import { createFrozenRenderer } from '@/scripts/scenery/frozen';
+	import {
+		buildCareer,
+		buildHelmy,
+		buildWork,
+		type PlaceKey,
+		type PlaceSet
+	} from '@/scripts/scenery';
+
+	const root = document.documentElement;
+	const canvas = document.querySelector<HTMLCanvasElement>('[data-place-canvas]');
+	if (canvas) init(canvas);
+
+	function init(canvas: HTMLCanvasElement) {
+		const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+		const touch = matchMedia('(pointer: coarse)').matches;
+		const dpr = Math.min(window.devicePixelRatio || 1, touch ? 1.25 : 1.5);
+		// Only water, glows and a few props move, so 30 fps is plenty and stays even.
+		const FRAME_MS = 1000 / 30;
+		const KEYS: PlaceKey[] = ['helmy', 'career', 'work'];
+		const isPlace = (v: string | undefined): v is PlaceKey =>
+			v === 'helmy' || v === 'career' || v === 'work';
+		const builders: Record<PlaceKey, (dpr: number) => PlaceSet> = {
+			helmy: buildHelmy,
+			career: buildCareer,
+			work: buildWork
+		};
+
+		const planes: Partial<Record<PlaceKey, HTMLElement>> = {};
+		document.querySelectorAll<HTMLElement>('[data-scene-plane]').forEach((el) => {
+			const key = el.closest<HTMLElement>('[data-view]')?.dataset.view;
+			if (isPlace(key)) planes[key] = el;
+		});
+
+		/* Phones read the newspaper by scrolling it, upright or sideways. */
+		const phoneRead = matchMedia(
+			'(max-width: 820px) and (max-aspect-ratio: 41/50), (orientation: landscape) and (max-height: 500px)'
+		);
+		const dim = document.querySelector<HTMLElement>('[data-place-dim]');
+		const paper = planes.career;
+		const reader = paper?.closest<HTMLElement>('[data-view]') ?? null;
+		let restTilt = 0;
+
+		const isReading = (el: HTMLElement) => el === paper && el.hasAttribute('data-read');
+
+		// How much of the paper the lectern holds: the scene is framed on this, not the full page.
+		const restHeight = () =>
+			innerHeight <= 500 ? innerHeight - 134 : Math.min(innerHeight * 0.6, innerHeight - 240);
+
+		const boxOf = (el: HTMLElement) => ({
+			w: el.offsetWidth,
+			h: isReading(el) ? Math.min(el.offsetHeight, restHeight()) : el.offsetHeight
+		});
+
+		// 0 = lying on the lectern, 1 = picked up and being read.
+		const onRead = () => {
+			if (!paper || !reader || !canvas) return;
+			const on = paper.hasAttribute('data-read') && root.dataset.place === 'career';
+			const top = on ? reader.scrollTop : 0;
+			const left = on ? reader.scrollHeight - reader.clientHeight - top : 0;
+			const lift = Math.min(1, top / 160);
+			// The porch is coming back into view under the last story.
+			const nearEnd = Math.min(1, Math.max(0, left / (innerHeight * 0.4)));
+			const held = lift * nearEnd;
+
+			if (on) paper.style.transform = `rotate(${(restTilt * (1 - lift)).toFixed(3)}deg)`;
+			if (dim) dim.style.opacity = (held * 0.5).toFixed(3);
+			// The porch moves a little, far slower than the page.
+			canvas.style.transform = held && !still
+				? `translateY(${(-24 * lift).toFixed(1)}px) scale(${(1 + 0.07 * lift).toFixed(4)})`
+				: '';
+			root.toggleAttribute('data-reading', on && top > 40 && left > innerHeight * 0.2);
+		};
+		reader?.addEventListener('scroll', onRead, { passive: true });
+
+		const setReadMode = () => {
+			if (!paper || !reader) return;
+			paper.toggleAttribute('data-read', phoneRead.matches);
+			if (!phoneRead.matches) {
+				paper.style.margin = '';
+				paper.style.transform = '';
+				onRead();
+			}
+		};
+
+		const sets: Partial<Record<PlaceKey, PlaceSet>> = {};
+		const ensureSet = (key: PlaceKey) => {
+			if (!sets[key]) sets[key] = builders[key](dpr);
+			return sets[key]!;
+		};
+
+		let renderer: THREE.WebGLRenderer | null = null;
+		let frozen: ReturnType<typeof createFrozenRenderer> | null = null;
+		let failed = false;
+
+		const ensureRenderer = () => {
+			if (renderer) return true;
+			if (failed) return false;
+			try {
+				renderer = new THREE.WebGLRenderer({
+					canvas,
+					// The canvas only receives the final full-screen pass; edges are
+					// smoothed in the offscreen targets.
+					antialias: false,
+					powerPreference: 'high-performance'
+				});
+				renderer.toneMapping = THREE.NoToneMapping;
+				renderer.outputColorSpace = THREE.SRGBColorSpace;
+				renderer.setPixelRatio(dpr);
+				frozen = createFrozenRenderer(renderer, touch);
+				canvas.addEventListener('webglcontextrestored', () => {
+					sizeDirty = true;
+					if (still) renderFrame(performance.now());
+				});
+				return true;
+			} catch (err) {
+				console.warn('Place scenes unavailable, keeping the lake view.', err);
+				failed = true;
+				return false;
+			}
+		};
+
+		// On a deep link (#work etc.) this script wakes before the lake's boot curtain lifts.
+		// Hold our own WebGL work until boot-done so the two contexts never starve each other.
+		let booted = !root.classList.contains('booting');
+		const bootWaiters: (() => void)[] = [];
+		const whenBooted = (fn: () => void) => {
+			if (booted) fn();
+			else bootWaiters.push(fn);
+		};
+		window.addEventListener(
+			'boot-done',
+			() => {
+				if (booted) return;
+				booted = true;
+				bootWaiters.splice(0).forEach((fn) => fn());
+			},
+			{ once: true }
+		);
+
+		let activeKey: PlaceKey | null = null;
+		let activeSet: PlaceSet | null = null;
+		let activePlane: HTMLElement | null = null;
+		let raf = 0;
+		let startTime = 0;
+		let lastDraw = 0;
+		let sizeDirty = true;
+		let bakeDirty = true;
+		let domW = 0;
+		let domH = 0;
+
+		const viewportM = new THREE.Matrix4();
+		const tmpWorld = new THREE.Matrix4();
+		const tmpOffset = new THREE.Matrix4();
+		const tmpB = new THREE.Matrix4();
+
+		const resize = () => {
+			if (!renderer || !frozen) return;
+			const w = Math.max(1, innerWidth);
+			const h = Math.max(1, innerHeight);
+			renderer.setSize(w, h, false);
+			frozen.setSize();
+			activeSet?.resize?.(w, h);
+			sizeDirty = false;
+			bakeDirty = true;
+		};
+
+		const applyCamera = (set: PlaceSet, aspect: number) => {
+			const cam = set.camera;
+			const base = set.pose(aspect);
+			// The camera holds still, which is what lets the world be drawn once.
+			cam.aspect = aspect;
+			cam.fov = base.fov;
+			cam.updateProjectionMatrix();
+			cam.position.copy(base.pos);
+			cam.lookAt(base.target);
+			cam.updateMatrixWorld(true);
+		};
+
+		// The arrival: the finished picture and its sheet settle together.
+		const stages = document.querySelectorAll<HTMLElement>('[data-place-stage], [data-cabin-stage]');
+		const settle = () => {
+			if (still) return;
+			stages.forEach((stage) =>
+				stage.animate([{ scale: '1.045' }, { scale: '1' }], {
+					duration: 950,
+					easing: 'cubic-bezier(0.33, 1, 0.68, 1)'
+				})
+			);
+		};
+
+		const syncPlane = (set: PlaceSet, el: HTMLElement) => {
+			if (!domW || !domH) return;
+			const W = set.W;
+			const H = set.H;
+			// DOM px (top-left origin) → plane local coords (+X right, +Y up)
+			tmpWorld.makeScale(W / domW, -H / domH, 1);
+			tmpWorld.premultiply(tmpOffset.makeTranslation(-W / 2, H / 2, 0));
+			tmpWorld.premultiply(set.planeGroup.matrixWorld);
+
+			const w = innerWidth;
+			const h = innerHeight;
+			viewportM.set(w / 2, 0, 0, w / 2, 0, -h / 2, 0, h / 2, 0, 0, 1, 0, 0, 0, 0, 1);
+			tmpB.multiplyMatrices(viewportM, set.camera.projectionMatrix);
+			tmpB.multiply(set.camera.matrixWorldInverse);
+			tmpB.multiply(tmpWorld);
+			if (isReading(el)) {
+				// Start the page exactly where the lectern holds it, then let scrolling take over.
+				const at = (x: number, y: number) => new THREE.Vector3(x, y, 0).applyMatrix4(tmpB);
+				const a = at(0, 0);
+				const b = at(domW, 0);
+				restTilt = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
+				el.style.margin = `${Math.max(0, (a.y + b.y) / 2).toFixed(1)}px 0 0 ${((a.x + b.x) / 2 - domW / 2).toFixed(1)}px`;
+				onRead();
+				return;
+			}
+			el.style.transform = `matrix3d(${Array.from(tmpB.elements, (v) => +v.toFixed(6)).join(',')})`;
+		};
+
+		const renderFrame = (now: number) => {
+			if (!activeSet || !activePlane || !frozen) return;
+			if (sizeDirty) resize();
+			const set = activeSet;
+			const time = still ? 2.4 : (now - startTime) / 1000;
+
+			set.update(time);
+			if (bakeDirty) {
+				applyCamera(set, innerWidth / Math.max(1, innerHeight));
+				frozen.bake(set);
+				bakeDirty = false;
+				syncPlane(set, activePlane);
+			}
+			frozen.draw(set, time);
+			if (activePlane.dataset.planeReady !== 'true') activePlane.dataset.planeReady = 'true';
+		};
+
+		const tick = (now: number) => {
+			raf = 0;
+			if (!activeSet) return;
+			// A little slack so a 60 Hz screen lands on every second refresh.
+			if (bakeDirty || sizeDirty || now - lastDraw >= FRAME_MS - 4) {
+				lastDraw = now;
+				renderFrame(now);
+			}
+			raf = requestAnimationFrame(tick);
+		};
+
+		const startLoop = () => {
+			if (raf || still) return;
+			raf = requestAnimationFrame(tick);
+		};
+
+		const stopLoop = () => {
+			if (raf) cancelAnimationFrame(raf);
+			raf = 0;
+		};
+
+		const measure = () => {
+			if (!activeSet || !activePlane) return;
+			const { w, h } = boxOf(activePlane);
+			if (!w || !h) return;
+			if (w !== domW || h !== domH) {
+				domW = w;
+				domH = h;
+				activeSet.layout(w, h);
+				bakeDirty = true;
+				if (still) renderFrame(performance.now());
+			}
+		};
+
+		const activate = (place: PlaceKey) => {
+			if (!ensureRenderer()) return;
+			const set = ensureSet(place);
+			const plane = planes[place];
+			if (!set || !plane) return;
+
+			activeKey = place;
+			activeSet = set;
+			activePlane = plane;
+			domW = domH = 0;
+			plane.dataset.planeReady = 'false';
+			setReadMode();
+			if (reader) reader.scrollTop = 0;
+			sizeDirty = true;
+			resize();
+
+			({ w: domW, h: domH } = boxOf(plane));
+			if (domW && domH) set.layout(domW, domH);
+
+			const begin = () => {
+				if (activeKey !== place) return;
+				const now = performance.now();
+				startTime = now;
+				renderFrame(now);
+				settle();
+				startLoop();
+			};
+			whenBooted(begin);
+			resizeObs?.disconnect();
+			resizeObs?.observe(plane);
+		};
+
+		const deactivate = () => {
+			activeKey = null;
+			activeSet = null;
+			activePlane = null;
+			stopLoop();
+			resizeObs?.disconnect();
+			onRead();
+		};
+
+		let resizeObs: ResizeObserver | null = null;
+		if ('ResizeObserver' in window) {
+			resizeObs = new ResizeObserver(() => {
+				if (!activePlane) return;
+				const { w, h } = boxOf(activePlane);
+				if (!w || !h || (w === domW && h === domH)) return;
+				domW = w;
+				domH = h;
+				activeSet?.layout(w, h);
+				bakeDirty = true;
+				if (still) renderFrame(performance.now());
+			});
+		}
+
+		const sync = () => {
+			const place = root.dataset.place;
+			if (!isPlace(place)) {
+				if (activeKey) deactivate();
+				return;
+			}
+			if (place === activeKey) return;
+			activate(place);
+		};
+
+		window.addEventListener('resize', () => {
+			setReadMode();
+			sizeDirty = true;
+			if (!activeSet || !activePlane) return;
+			domW = 0;
+			measure();
+			if (renderer) resize();
+			if (still) renderFrame(performance.now());
+		});
+
+		document.fonts?.ready.then(() => measure());
+
+		new MutationObserver(sync).observe(root, { attributes: true, attributeFilter: ['data-place'] });
+		sync();
+
+		// Build the remaining sets once the lake has settled, so the first visit is instant.
+		const prebuild = () => {
+			for (const key of KEYS) ensureSet(key);
+			if (activeKey && activePlane) {
+				({ w: domW, h: domH } = boxOf(activePlane));
+				if (domW && domH) {
+					activeSet?.layout(domW, domH);
+					bakeDirty = true;
+					if (still) renderFrame(performance.now());
+				}
+			}
+		};
+		whenBooted(() => {
+			if ('requestIdleCallback' in window) {
+				requestIdleCallback(prebuild, { timeout: 3500 });
+			} else {
+				setTimeout(prebuild, 1800);
+			}
+		});
+	}
+</script>

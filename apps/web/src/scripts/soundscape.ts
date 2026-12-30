@@ -1,20 +1,21 @@
 /* The valley's sound, synthesised with Web Audio: ambient music, the lake, wind, leaves,
    crickets, frogs, night birds and the cabin fire. No audio files needed. */
+import { resolvePlace, type PlaceId } from '@/data/sceneries';
 
 // To use your own track instead of the generated music, put it in public/audio/
 // and set its path here, e.g. '/audio/bgm.mp3' (make sure you have the rights to it).
 const BGM_URL = '';
 
-export type View = 'home' | 'projects' | 'experience' | 'about';
+export type View = PlaceId;
 type Layer = 'music' | 'wind' | 'leaves' | 'water' | 'crickets' | 'frogs' | 'birds' | 'fire';
 
-// How loud each layer is at each place: the lake by the jetty, the forest by the shore,
-// the fire up close at the cabin.
+// How loud each layer is at each scenery: fire up close at the Cabin Window, porch breeze at
+// the Newspaper Stand, lake lapping under the Jetty Corkboard.
 const MIX: Record<View, Record<Layer, number>> = {
 	home: { music: 0.6, wind: 0.8, leaves: 0.7, water: 1, crickets: 0.9, frogs: 0.8, birds: 0.8, fire: 0.35 },
-	projects: { music: 0.55, wind: 0.6, leaves: 0.35, water: 1.6, crickets: 0.6, frogs: 1.2, birds: 0.6, fire: 0.3 },
-	experience: { music: 0.55, wind: 1, leaves: 1.5, water: 0.55, crickets: 1.4, frogs: 0.6, birds: 1.4, fire: 0.25 },
-	about: { music: 0.65, wind: 0.35, leaves: 0.35, water: 0.6, crickets: 0.45, frogs: 0.35, birds: 0.35, fire: 1.6 }
+	helmy: { music: 0.62, wind: 0.35, leaves: 0.35, water: 0.55, crickets: 0.45, frogs: 0.35, birds: 0.35, fire: 1.7 },
+	career: { music: 0.56, wind: 0.85, leaves: 1.0, water: 0.75, crickets: 1.2, frogs: 0.55, birds: 0.9, fire: 0.9 },
+	work: { music: 0.54, wind: 0.6, leaves: 0.35, water: 1.7, crickets: 0.65, frogs: 1.3, birds: 0.6, fire: 0.25 }
 };
 
 // Overall loudness of each layer. Turn one of these down if something gets on your nerves.
@@ -367,18 +368,13 @@ export const initSound = () => {
 	let on = false;
 	let music = load('obs-music') !== 'off';
 
-	const viewNow = (): View => {
-		const hash = location.hash.slice(1);
-		return hash === 'projects' || hash === 'experience' || hash === 'about' ? hash : 'home';
-	};
+	const viewNow = (): View => resolvePlace(location.hash);
 	let view = viewNow();
 
 	const label = () => {
-		soundBtn.textContent = on ? 'Sound On' : 'Sound Off';
 		soundBtn.setAttribute('aria-pressed', String(on));
 		if (musicBtn) {
 			musicBtn.hidden = !on;
-			musicBtn.textContent = music ? 'Music On' : 'Music Off';
 			musicBtn.setAttribute('aria-pressed', String(music));
 		}
 	};
@@ -465,7 +461,7 @@ export const initSound = () => {
 
 	window.addEventListener('obs-hold', (e) => on && (e as CustomEvent<{ active: boolean }>).detail.active && scape?.swell());
 
-	const controls = 'main button, main a, .place button, .place a, .about button, .about a';
+	const controls = 'main button, main a, .cabin-stage button, .cabin-stage a, .hotspot-layer button';
 	document.addEventListener('pointerover', (e) => {
 		if (!on || e.pointerType !== 'mouse' || !(e.target instanceof Element)) return;
 		const el = e.target.closest(controls);

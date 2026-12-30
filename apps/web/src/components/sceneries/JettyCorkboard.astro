@@ -1,0 +1,440 @@
+---
+import { sortedProjects } from '@/data/projects';
+
+const serializedProjects = JSON.stringify(
+	sortedProjects.map((p) => ({
+		slug: p.slug,
+		name: p.name,
+		description: p.description,
+		github: p.github,
+		stacks: p.stacks,
+		year: p.date.slice(0, 4),
+		screenshot: p.screenshot ?? ''
+	}))
+);
+---
+
+<section class="cork" data-corkboard data-scene-plane aria-label="Projects pinned to a cork board">
+	<div class="cork-surface">
+		<div class="cork-grid">
+			{sortedProjects.map((project, idx) => (
+				<button type="button" class="pin-card" data-pin-open={idx} style={`--tilt: ${project.tilt}deg`}>
+					<span class="pin-tack" aria-hidden="true"></span>
+					<span class="pin-media">
+						{project.screenshot && <img src={project.screenshot} alt="" width="1280" height="720" decoding="async" />}
+					</span>
+					<span class="pin-title">{project.name}</span>
+				</button>
+			))}
+		</div>
+	</div>
+
+	<!-- A print taken off the board for a closer look -->
+	<div class="pin-detail" data-pin-detail hidden role="region" aria-label="Project details">
+		<div class="pin-detail-card">
+			<button type="button" class="pin-ctrl pin-close" data-pin-back aria-label="Put it back">&times;</button>
+			<div class="pin-detail-media">
+				<img data-pin-img src="" alt="" width="1280" height="720" />
+			</div>
+			<div class="pin-detail-top">
+				<h3 class="pin-detail-title" data-pin-title></h3>
+				<span data-pin-year></span>
+			</div>
+			<p data-pin-desc></p>
+			<ul class="pin-detail-stacks" data-pin-stacks></ul>
+			<div class="pin-detail-bottom">
+				<button type="button" class="pin-ctrl" data-pin-prev aria-label="Previous project">&larr;</button>
+				<a href="#" target="_blank" rel="noopener noreferrer" data-pin-link>See the code</a>
+				<button type="button" class="pin-ctrl" data-pin-next aria-label="Next project">&rarr;</button>
+			</div>
+		</div>
+	</div>
+
+	<script type="application/json" data-pin-data set:html={serializedProjects} />
+</section>
+
+<style>
+	.cork {
+		width: clamp(480px, 60vh, 760px);
+		overflow: visible;
+	}
+
+	.cork-surface {
+		position: relative;
+		padding: 30px 30px 26px;
+		background: var(--tex-cork, none) #704e30;
+		background-size: 240px;
+		box-shadow: inset 0 3px 18px rgba(0, 0, 0, 0.75);
+	}
+
+	/* The strip lamp under the hood lights the top; the cork falls off below. */
+	.cork-surface::after,
+	.pin-detail-card::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+		pointer-events: none;
+		mix-blend-mode: multiply;
+		background: radial-gradient(110% 100% at 50% -6%, #ffe2b0 0%, #c79f74 48%, #6b5546 100%);
+	}
+
+	.cork-grid {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 26px 28px;
+	}
+
+	.pin-card {
+		position: relative;
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+		padding: 9px 9px 6px;
+		background: var(--tex-paper, none) #e8dec4;
+		background-size: 200px;
+		color: #261d15;
+		box-shadow:
+			0 1px 1px rgba(0, 0, 0, 0.45),
+			0 9px 14px rgba(20, 10, 2, 0.5);
+		transform: rotate(var(--tilt, 0deg));
+		cursor: pointer;
+		transition:
+			transform 240ms var(--ease-expo),
+			box-shadow 240ms var(--ease-expo);
+	}
+
+	.pin-card:hover,
+	.pin-card:focus-visible {
+		transform: translateY(-3px) rotate(0deg);
+		box-shadow:
+			0 2px 2px rgba(0, 0, 0, 0.4),
+			0 18px 24px rgba(20, 10, 2, 0.55);
+	}
+
+	.pin-tack {
+		position: absolute;
+		top: -5px;
+		left: 50%;
+		width: 12px;
+		height: 12px;
+		margin-left: -6px;
+		border-radius: 50%;
+		background: radial-gradient(circle at 50% 30%, #e88a6a, #9a2f22 55%, #43120c);
+		box-shadow: 0 6px 5px rgba(30, 10, 0, 0.5);
+	}
+
+	.pin-media {
+		display: block;
+		aspect-ratio: 16 / 9;
+		overflow: hidden;
+		background: #cfc5ac;
+	}
+
+	.pin-media img,
+	.pin-detail-media img {
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+		display: block;
+		mix-blend-mode: multiply;
+		transform: translateZ(0);
+	}
+
+	.pin-title {
+		font-family: var(--font-hand);
+		font-size: 21px;
+		line-height: 1.1;
+		text-align: center;
+	}
+
+	.pin-detail {
+		position: absolute;
+		inset: 0;
+		z-index: 10;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		padding: 16px;
+		background: rgba(10, 6, 3, 0.62);
+		animation: pin-fade-in 200ms var(--ease-expo);
+	}
+
+	.pin-detail[hidden] {
+		display: none;
+	}
+
+	.pin-detail-card {
+		position: relative;
+		width: min(440px, 100%);
+		max-height: 108%;
+		overflow-y: auto;
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+		padding: 16px 18px 14px;
+		background: var(--tex-paper, none) #e8dec4;
+		background-size: 240px;
+		color: #261d15;
+		box-shadow: 0 24px 48px rgba(0, 0, 0, 0.7);
+		font-family: var(--font-hand);
+		font-size: 19px;
+		line-height: 1.2;
+	}
+
+	.pin-detail-media {
+		flex: none;
+		aspect-ratio: 16 / 9;
+		overflow: hidden;
+		background: #cfc5ac;
+	}
+
+	.pin-detail-top {
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 12px;
+	}
+
+	.pin-detail-title {
+		font-size: 28px;
+	}
+
+	.pin-detail-stacks {
+		display: flex;
+		flex-wrap: wrap;
+		font-size: 17px;
+		color: #6a3024;
+	}
+
+	.pin-detail-stacks :global(li:not(:last-child))::after {
+		content: ',\00a0';
+	}
+
+	.pin-detail-bottom {
+		position: relative;
+		z-index: 1;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+	}
+
+	.pin-detail-bottom a {
+		text-decoration: underline;
+		text-underline-offset: 3px;
+	}
+
+	.pin-ctrl {
+		position: relative;
+		z-index: 1;
+		min-width: 32px;
+		cursor: pointer;
+		font-size: 22px;
+	}
+
+	.pin-close {
+		position: absolute;
+		top: 4px;
+		right: 2px;
+		z-index: 2;
+		width: 28px;
+		height: 28px;
+		line-height: 1;
+	}
+
+	@keyframes pin-fade-in {
+		from {
+			opacity: 0;
+		}
+	}
+
+	/* Phones: the whole board at once, up to six prints. */
+	@media (max-width: 820px) {
+		.cork {
+			width: min(90vw, 560px);
+		}
+
+		.cork-surface {
+			padding: 12px 10px;
+		}
+
+		.cork-grid {
+			gap: 14px 12px;
+		}
+
+		.pin-card {
+			padding: 5px 5px 4px;
+			gap: 2px;
+		}
+
+		.pin-title {
+			font-size: 17px;
+			overflow-wrap: anywhere;
+		}
+
+		.pin-detail {
+			padding: 0;
+		}
+
+		/* The print being looked at may be taller than the board itself. */
+		.pin-detail-card {
+			width: 100%;
+			max-height: calc(100dvh - 32px);
+			font-size: 18px;
+		}
+	}
+
+	@media (orientation: landscape) and (max-height: 500px) {
+		.cork {
+			width: min(84vw, 660px);
+		}
+
+		.cork-surface {
+			padding: 14px 12px;
+		}
+
+		.cork-grid {
+			grid-template-columns: repeat(4, minmax(0, 1fr));
+			gap: 12px 10px;
+		}
+
+		.pin-title {
+			font-size: 16px;
+		}
+
+		/* Five or six prints go in two rows. */
+		.cork:has(.pin-card:nth-child(5)) {
+			width: min(62vw, 480px);
+		}
+
+		.cork:has(.pin-card:nth-child(5)) .cork-grid {
+			grid-template-columns: repeat(3, minmax(0, 1fr));
+		}
+
+		/* Picture beside the words, so it fits the short screen. */
+		.pin-detail-card {
+			width: min(86vw, 600px);
+			max-height: calc(100dvh - 24px);
+			flex: none;
+			display: grid;
+			grid-template-columns: 1fr 1fr;
+			align-content: start;
+			column-gap: 16px;
+			font-size: 16px;
+		}
+
+		.pin-detail-top {
+			padding-right: 30px;
+		}
+
+		.pin-detail-media {
+			grid-row: 1 / span 4;
+			align-self: center;
+		}
+
+		.pin-detail-card > :not(.pin-detail-media):not(.pin-close) {
+			grid-column: 2;
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.pin-card,
+		.pin-detail {
+			animation: none;
+			transition: none;
+		}
+	}
+</style>
+
+<script>
+	interface PinProject {
+		slug: string;
+		name: string;
+		description: string;
+		github: string;
+		stacks: string[];
+		year: string;
+		screenshot: string;
+	}
+
+	const board = document.querySelector<HTMLElement>('[data-corkboard]');
+	if (board) {
+		const rawData = board.querySelector<HTMLScriptElement>('[data-pin-data]')?.textContent ?? '[]';
+		const projects: PinProject[] = JSON.parse(rawData);
+		const detail = board.querySelector<HTMLElement>('[data-pin-detail]')!;
+		const imgEl = detail.querySelector<HTMLImageElement>('[data-pin-img]')!;
+		const titleEl = detail.querySelector<HTMLElement>('[data-pin-title]')!;
+		const yearEl = detail.querySelector<HTMLElement>('[data-pin-year]')!;
+		const descEl = detail.querySelector<HTMLElement>('[data-pin-desc]')!;
+		const stacksEl = detail.querySelector<HTMLElement>('[data-pin-stacks]')!;
+		const linkEl = detail.querySelector<HTMLAnchorElement>('[data-pin-link]')!;
+		const backBtn = detail.querySelector<HTMLButtonElement>('[data-pin-back]')!;
+		const prevBtn = detail.querySelector<HTMLButtonElement>('[data-pin-prev]')!;
+		const nextBtn = detail.querySelector<HTMLButtonElement>('[data-pin-next]')!;
+		const openButtons = Array.from(board.querySelectorAll<HTMLButtonElement>('[data-pin-open]'));
+
+		let activeIdx: number | null = null;
+		let lastTrigger: HTMLButtonElement | null = null;
+
+		const renderDetail = (idx: number) => {
+			const p = projects[idx];
+			if (!p) return;
+			activeIdx = idx;
+			imgEl.src = p.screenshot;
+			imgEl.alt = p.name;
+			titleEl.textContent = p.name;
+			yearEl.textContent = p.year;
+			descEl.textContent = p.description;
+			linkEl.href = p.github;
+			stacksEl.replaceChildren(
+				...p.stacks.map((s) => {
+					const li = document.createElement('li');
+					li.textContent = s;
+					return li;
+				})
+			);
+			detail.hidden = false;
+			board.dataset.pinOpen = 'true';
+			backBtn.focus({ preventScroll: true });
+		};
+
+		const closeDetail = (restoreFocus = true) => {
+			if (activeIdx === null) return false;
+			activeIdx = null;
+			detail.hidden = true;
+			delete board.dataset.pinOpen;
+			if (restoreFocus) lastTrigger?.focus({ preventScroll: true });
+			return true;
+		};
+
+		openButtons.forEach((btn) => {
+			btn.addEventListener('click', () => {
+				lastTrigger = btn;
+				renderDetail(Number(btn.dataset.pinOpen ?? 0));
+			});
+		});
+
+		backBtn.addEventListener('click', () => closeDetail(true));
+		detail.addEventListener('click', (e) => {
+			if (e.target === detail) closeDetail(true);
+		});
+		prevBtn.addEventListener('click', () => {
+			if (activeIdx === null) return;
+			renderDetail((activeIdx - 1 + projects.length) % projects.length);
+		});
+		nextBtn.addEventListener('click', () => {
+			if (activeIdx === null) return;
+			renderDetail((activeIdx + 1) % projects.length);
+		});
+
+		// Allow CabinObjects to close the pulled-forward pin first on Escape.
+		window.addEventListener('jetty-pin-close', (e) => {
+			if (activeIdx !== null) {
+				e.preventDefault();
+				closeDetail(true);
+			}
+		});
+
+		// Reset detail when switching away from #work.
+		window.addEventListener('hashchange', () => closeDetail(false));
+	}
+</script>

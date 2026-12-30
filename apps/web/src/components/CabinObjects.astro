@@ -1,0 +1,200 @@
+---
+import PlaceScenes from '@/components/sceneries/PlaceScenes.astro';
+import WindowNote from '@/components/sceneries/WindowNote.astro';
+import PorchNewspaper from '@/components/sceneries/PorchNewspaper.astro';
+import JettyCorkboard from '@/components/sceneries/JettyCorkboard.astro';
+import { getSceneryMeta } from '@/data/sceneries';
+---
+
+<PlaceScenes />
+
+<!-- Full-bleed place scenes (window note, porch newspaper, jetty pinboard) take over
+     the viewport like a new location; the WebGL scene lives in PlaceScenes. -->
+<div
+	class="cabin-stage"
+	data-cabin-stage
+	role="region"
+	aria-label="Place scene"
+	tabindex="-1"
+	inert
+>
+	<div class="cabin-view" data-view="helmy" data-label={getSceneryMeta('helmy').ariaLabel} hidden>
+		<WindowNote />
+	</div>
+
+	<div class="cabin-view" data-view="career" data-label={getSceneryMeta('career').ariaLabel} hidden>
+		<PorchNewspaper />
+	</div>
+
+	<div class="cabin-view" data-view="work" data-label={getSceneryMeta('work').ariaLabel} hidden>
+		<JettyCorkboard />
+	</div>
+</div>
+
+<style is:global>
+	.cabin-stage {
+		position: fixed;
+		inset: 0;
+		z-index: 30;
+		pointer-events: none;
+		opacity: 0;
+		visibility: hidden;
+		transition:
+			opacity 220ms var(--ease-expo),
+			visibility 0s 220ms;
+	}
+
+	html[data-place] .cabin-stage {
+		opacity: 1;
+		visibility: visible;
+		pointer-events: auto;
+		transition:
+			opacity 380ms 120ms var(--ease-expo),
+			visibility 0s;
+	}
+
+	html[data-place] .cabin-stage {
+		cursor: zoom-out;
+	}
+
+	.cabin-stage [data-scene-plane] {
+		cursor: auto;
+	}
+
+	.cabin-stage:focus {
+		outline: none;
+	}
+
+	.cabin-view {
+		position: fixed;
+		inset: 0;
+		pointer-events: none;
+	}
+
+	.cabin-view[hidden] {
+		display: none !important;
+	}
+
+	.cabin-view.is-entering {
+		animation: object-in-hand 420ms var(--ease-expo) both;
+	}
+
+	@keyframes object-in-hand {
+		from {
+			opacity: 0;
+		}
+		to {
+			opacity: 1;
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.cabin-stage,
+		html[data-place] .cabin-stage {
+			transition: none;
+		}
+
+		.cabin-view.is-entering {
+			animation: none;
+		}
+	}
+</style>
+
+<script>
+	import { resolvePlace } from '@/data/sceneries';
+	import { applyPaperTextures } from '@/scripts/paper';
+
+	applyPaperTextures();
+
+	const root = document.documentElement;
+	const stage = document.querySelector<HTMLElement>('[data-cabin-stage]')!;
+	const views = Array.from(stage.querySelectorAll<HTMLElement>('[data-view]'));
+	const dockButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-open-place]'));
+
+	let opener: HTMLElement | null = null;
+	let current: string | null = null;
+	let focusTimer: ReturnType<typeof setTimeout> | null = null;
+
+	const syncDock = (place: string) => {
+		dockButtons.forEach((btn) => {
+			const active = btn.dataset.openPlace === place;
+			btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+		});
+	};
+
+	const sync = () => {
+		const place = resolvePlace(location.hash);
+		const view = place === 'home' ? undefined : views.find((v) => v.dataset.view === place);
+		const wasOpen = !stage.inert;
+
+		if (focusTimer) {
+			clearTimeout(focusTimer);
+			focusTimer = null;
+		}
+
+		syncDock(place);
+
+		if (!view) {
+			stage.inert = true;
+			if (!wasOpen) return;
+			current = null;
+			delete root.dataset.place;
+			focusTimer = setTimeout(() => opener?.focus({ preventScroll: true }), 260);
+			return;
+		}
+
+		const nextName = view.dataset.view!;
+		stage.inert = false;
+		stage.setAttribute('aria-label', view.dataset.label ?? 'Cabin object');
+		root.dataset.place = nextName;
+
+		if (!wasOpen) {
+			opener = document.activeElement as HTMLElement | null;
+			focusTimer = setTimeout(() => !stage.inert && stage.focus({ preventScroll: true }), 280);
+		}
+
+		if (current !== nextName || !wasOpen) {
+			views.forEach((v) => {
+				const active = v === view;
+				v.hidden = !active;
+				v.classList.remove('is-entering');
+			});
+			void view.offsetWidth;
+			view.classList.add('is-entering');
+			current = nextName;
+		}
+	};
+
+	const leave = () => {
+		if (stage.inert) return;
+		history.replaceState(null, '', location.pathname + location.search);
+		window.dispatchEvent(new PopStateEvent('popstate'));
+		sync();
+	};
+
+	// Stepping back: click or tap anywhere around the object. A press that starts on the object
+	// (scrolling it, or dragging to select text) never counts.
+	let pressedOutside = false;
+	const outside = (target: EventTarget | null) => target instanceof Element && !target.closest('[data-scene-plane]');
+	stage.addEventListener('pointerdown', (e) => (pressedOutside = outside(e.target)));
+	stage.addEventListener('click', (e) => {
+		if (!pressedOutside || !outside(e.target)) return;
+		pressedOutside = false;
+		back();
+	});
+
+	// One step at a time: a print that is off the board goes back first, then we leave.
+	function back() {
+		const ev = new CustomEvent('jetty-pin-close', { cancelable: true });
+		if (window.dispatchEvent(ev)) leave();
+	}
+
+	window.addEventListener('keydown', (e) => {
+		if (e.key === 'Escape' && !stage.inert) back();
+	});
+
+	window.addEventListener('hashchange', sync);
+	window.addEventListener('popstate', sync);
+
+	sync();
+</script>
